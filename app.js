@@ -331,25 +331,6 @@ function render() {
   ({ dashboard, players: roster, rules })[page]();
 }
 
-async function selfieData(file) {
-  const url = URL.createObjectURL(file);
-  try {
-    const image = new Image();
-    image.src = url;
-    await image.decode();
-    const scale = Math.min(1, 960 / Math.max(image.width, image.height));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(image.width * scale));
-    canvas.height = Math.max(1, Math.round(image.height * scale));
-    canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL("image/jpeg", 0.78).split(",")[1];
-  } catch {
-    throw new Error("Couldn’t open a selfie. Retake it with the phone camera.");
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
-
 function registration() {
   const preview = session.mode === "preview";
   document.title = "Join White Elephant | Power Engineers";
@@ -365,7 +346,7 @@ function registration() {
     element("h1", "Power Engineers"),
     element("h2", "Join White Elephant")
   );
-  if (preview) panel.append(element("p", "Phone preview. Use a sample email and sample photos."));
+  if (preview) panel.append(element("p", "Phone preview. Use a sample email."));
   panel.append(form, status, art);
   view.replaceChildren(panel);
 
@@ -423,26 +404,15 @@ function registration() {
       : "You’re on the roster, " + name + ". Watch the presentation screen for your turn.";
   }
 
-  function captureSelfies() {
+  function enterName() {
     form.replaceChildren();
     const name = field("guest-name", "Your name on the roster", "text");
     name.autocomplete = "name";
     name.maxLength = 50;
-    const instructions = element("p", "Take three separate selfies to complete registration.");
-    instructions.className = "selfie-instructions";
-    form.append(instructions);
-    const inputs = ["Selfie 1", "Selfie 2", "Selfie 3"].map((title, index) => {
-      const input = field("selfie-" + (index + 1), title, "file");
-      input.accept = "image/*";
-      input.setAttribute("capture", "user");
-      return input;
-    });
     step("Complete registration", async () => {
       if (!name.value.trim()) throw new Error("Enter your name on the roster.");
       if (preview) return complete(name.value);
-      const photos = [];
-      for (const input of inputs) photos.push(await selfieData(input.files[0]));
-      const result = await post("finish", { challengeId, name: name.value, photos });
+      const result = await post("finish", { challengeId, name: name.value });
       complete(result.name);
     });
     name.focus();
@@ -459,12 +429,12 @@ function registration() {
     step("Verify email", async () => {
       if (preview) {
         if (code.value !== "123456") throw new Error("Use sample code 123456.");
-        return captureSelfies();
+        return enterName();
       }
       const result = await post("verify", { challengeId, code: code.value });
       if (result.name) return complete(result.name);
       challengeId = result.challengeId;
-      captureSelfies();
+      enterName();
     });
     code.focus();
   }
