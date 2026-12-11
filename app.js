@@ -505,8 +505,27 @@ async function onlineRegistration(action, data = {}) {
   return result.data;
 }
 
-function watchPhonePosition(panel, status, token) {
-  let lastDrawId;
+const phoneSessionKey = "power-engineering-white-elephant-player";
+
+function readPhoneSession() {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(phoneSessionKey));
+    if (saved?.endpoint === session.endpoint && typeof saved.name === "string" &&
+        typeof saved.token === "string" && Number(saved.token.split(".")[1]) > Date.now()) return saved;
+    sessionStorage.removeItem(phoneSessionKey);
+  } catch {}
+  return null;
+}
+
+function savePhoneSession(value) {
+  try {
+    if (value) sessionStorage.setItem(phoneSessionKey, JSON.stringify(value));
+    else sessionStorage.removeItem(phoneSessionKey);
+  } catch {}
+}
+
+function watchPhonePosition(panel, status, playerSession, signedOut) {
+  const { token } = playerSession;
   let lastTurn;
   let choosing = false;
   const turnPanel = element("section", undefined, "phone-turn");
@@ -562,11 +581,15 @@ function watchPhonePosition(panel, status, token) {
       if (!document.hidden && !choosing) {
         const draw = await onlineRegistration("position", { token });
         if (!panel.isConnected || choosing) return;
-        if (draw.drawId && draw.drawId !== lastDrawId) {
-          lastDrawId = draw.drawId;
+        if (draw.drawId) {
           status.classList.add("phone-position");
-          status.textContent = "You’re #" + draw.position + " in the turn order (" + draw.count + " players).";
-          navigator.vibrate?.([180, 100, 180]);
+          const position = "You’re #" + draw.position + " in the turn order (" + draw.count + " players).";
+          if (status.textContent !== position) status.textContent = position;
+          if (draw.drawId !== playerSession.lastDrawId) {
+            playerSession.lastDrawId = draw.drawId;
+            savePhoneSession(playerSession);
+            navigator.vibrate?.([180, 100, 180]);
+          }
         } else if (!draw.drawId && (!draw.phase || draw.phase === "setup")) {
           status.classList.remove("phone-position");
           status.textContent = "Keep this page open. Your turn number will appear after the spin.";
@@ -574,7 +597,11 @@ function watchPhonePosition(panel, status, token) {
         showTurn(draw);
       }
     } catch (error) {
-      if (error.status === 401 || error.status === 403) {
+      if (error.status === 401) {
+        savePhoneSession(null);
+        nextCheck = false;
+        signedOut(error.message);
+      } else if (error.status === 403) {
         status.textContent = error.message;
         turnPanel.replaceChildren();
         nextCheck = false;
@@ -596,6 +623,7 @@ function phoneAccessMessage(now = Date.now()) {
 
 function registration() {
   const preview = session.mode === "preview";
+  const restored = session.mode === "online" ? readPhoneSession() : null;
   document.title = "Join White Elephant | Power Engineers";
   const panel = element("section", undefined, "panel join-panel");
   const status = element("p");
@@ -612,7 +640,7 @@ function registration() {
   if (preview) panel.append(element("p", "Phone preview. Use a sample email."));
   panel.append(form, status, art);
   view.replaceChildren(panel);
-  const accessMessage = !preview && (phoneAccessMessage() || session.connectionError);
+  const accessMessage = !preview && (phoneAccessMessage() || (!restored && session.connectionError));
   if (accessMessage) {
     form.hidden = true;
     status.textContent = accessMessage;
@@ -671,15 +699,21 @@ function registration() {
     return result;
   }
 
-  function complete(name, positionToken) {
+  function complete(name, positionToken, restoredDrawId) {
     form.replaceChildren();
     form.hidden = true;
     status.textContent = preview
       ? "Preview complete. A live registration would appear on the host roster."
       : "You’re on the roster, " + name + ". Watch the presentation screen for your turn.";
     if (positionToken && session.mode === "online") {
+      const playerSession = { endpoint: session.endpoint, token: positionToken, name, lastDrawId: restoredDrawId };
+      savePhoneSession(playerSession);
       status.textContent = "You’re on the roster, " + name + ". Keep this page open for your turn number.";
-      watchPhonePosition(panel, status, positionToken);
+      watchPhonePosition(panel, status, playerSession, message => {
+        registration();
+        const nextStatus = view.querySelector(".join-panel [role='status']");
+        if (nextStatus) nextStatus.textContent = message;
+      });
     }
   }
 
@@ -716,6 +750,11 @@ function registration() {
       enterName();
     });
     code.focus();
+  }
+
+  if (restored) {
+    complete(restored.name, restored.token, restored.lastDrawId);
+    return;
   }
 
   const email = field("guest-email", "Email address", "email");
