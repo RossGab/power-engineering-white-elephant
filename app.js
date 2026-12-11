@@ -196,13 +196,10 @@ function rules() {
 function screenDisplay() {
   const { phase, players, gifts, current, blocked } = game;
   const board = element("section", undefined, "screen-board");
-  const canopy = element("div", undefined, "screen-canopy");
-  canopy.setAttribute("aria-hidden", "true");
-  board.append(canopy);
   const heading = element("div", undefined, "screen-heading");
   heading.setAttribute("aria-live", "polite");
-  if (phase !== "setup") board.append(element("div", "POWER ENGINEERS · CHRISTMAS GET TOGETHER", "screen-brand"));
-  board.append(heading);
+  const banner = phase === "setup" ? "CHRISTMAS GET TOGETHER" : "POWER ENGINEERS · CHRISTMAS GET TOGETHER";
+  board.append(element("div", banner, "screen-brand"), heading);
 
   if (phase === "playing") {
     const opened = gifts.filter(gift => gift.owner !== null).length;
@@ -218,22 +215,13 @@ function screenDisplay() {
       board.append(element("p", "Available to steal · " + available.join(", "), "screen-gifts"));
     }
     board.append(element("p", opened + " / " + gifts.length + " gifts opened", "screen-progress"));
-  } else if (phase === "finished") {
-    heading.append(
-      element("h1", "Exchange complete"),
-      element("p", "Everyone has a gift. Happy holidays!", "screen-action")
-    );
   } else {
+    const finished = phase === "finished";
     heading.append(
-      element("h1", "Power Engineers"),
-      element("p", "Christmas", "screen-script"),
-      element("p", "Get Together", "screen-subtitle")
+      element("h1", finished ? "Exchange complete" : "Power Engineers"),
+      element("p", finished ? "Everyone has a gift. Happy holidays!" : "Waiting for the host to start White Elephant.", "screen-action")
     );
-    board.append(
-      element("p", "December 19–20, 2026", "screen-date"),
-      element("p", "Akasya Villa", "screen-venue"),
-      element("p", "Waiting for White Elephant to start", "screen-waiting")
-    );
+    if (!finished) board.append(element("p", "December 19–20, 2026 · Akasya Villa", "screen-progress"));
   }
   view.append(board);
 }
