@@ -1,0 +1,37 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#183e2c">
+<title>Power Engineers | White Elephant</title>
+<link rel="stylesheet" href="styles.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<div class="shell">
+<aside>
+<a class="brand" href="#dashboard"><span class="bolt" aria-hidden="true">ϟ</span><span>POWER ENGINEERS<small>CHRISTMAS GET TOGETHER</small></span></a>
+<nav aria-label="Main navigation">
+<a href="#dashboard" data-page="dashboard"><span aria-hidden="true">▦</span> Host controls</a>
+<a href="#players" data-page="players"><span aria-hidden="true">♙</span> Players</a>
+<a href="#rules" data-page="rules"><span aria-hidden="true">▤</span> How to play</a>
+<a href="#display" target="_blank" rel="noopener"><span aria-hidden="true">▣</span> Open screen display</a>
+</nav>
+<div class="side-foot"><span class="dot"></span> Local game session</div>
+</aside>
+<main>
+<header><div><span class="eyebrow">THE HOLIDAY EXCHANGE</span><h1 id="page-title">Game dashboard</h1></div><button id="reset" class="outline" type="button">Reset game</button></header>
+<div id="view"></div>
+</main>
+</div>
+<template id="dashboard-template">
+<section class="hero">
+<div class="hero-copy"><div class="pill"><span class="dot"></span> <span id="status"></span></div><h2>White Elephant</h2><p class="event-detail">December 19–20, 2026 · Akasya Villa</p><button id="hero-action" class="primary" type="button"></button></div>
+<img class="hero-art" src="christmas-paper-cut.png" alt="" width="1254" height="1254">
+</section>
+<div class="stats"><article><span>PLAYERS</span><strong id="stat-players"></strong></article><article><span>GIFTS OPENED</span><strong id="stat-open"></strong></article><article><span>TOTAL STEALS</span><strong id="stat-steals"></strong></article></div>
+<div class="columns"><section class="panel"><div class="panel-title"><div><h2>Gift board</h2><p id="board-note"></p></div></div><div id="gifts" class="gift-grid"></div></section><section class="panel"><div class="panel-title"><div><h2>Turn order</h2><p id="turn-note"></p></div></div><ol id="turns" class="turn-list"></ol></section></div>
+</template>
+</body>
+</html>
