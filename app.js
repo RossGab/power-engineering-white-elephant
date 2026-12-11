@@ -347,7 +347,7 @@ async function onlineRegistration(action, data = {}) {
 const eventOpensAt = Date.parse("2026-12-19T00:00:00+08:00");
 const eventClosesAt = Date.parse("2026-12-21T00:00:00+08:00");
 function phoneAccessMessage(now = Date.now()) {
-  if (now < eventOpensAt) return "Sign-in opens December 19, 2026 at 12:00 AM Philippine time.";
+  if (now < eventOpensAt) return "Come back on December 19 to sign in. See you there!";
   if (now >= eventClosesAt) return "The December 19–20 White Elephant event has ended. Sign-in is closed.";
   return "";
 }
