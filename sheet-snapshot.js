@@ -52,7 +52,7 @@
         index + 1, byName.get(name) || "", name, index + 1, byName.has(name) ? "Email verified" : "Host added", held.get(index) || ""
       ]),
       game.gifts.map((gift, index) => [
-        index + 1, id(gift.owner), gift.steals, gift.owner === null ? "Wrapped" : gift.steals >= 3 ? "Locked" : "Opened"
+        index + 1, id(gift.owner), gift.steals, gift.owner === null ? "Unclaimed" : gift.steals >= 3 ? "Locked" : "Claimed"
       ]),
       [["white-elephant", game.phase, id(game.current), game.round, id(game.blocked), revision]]
     ];

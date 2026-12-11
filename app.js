@@ -200,16 +200,16 @@ function setText(id, value) {
 function dashboard() {
   view.append(document.querySelector("#dashboard-template").content.cloneNode(true));
   const { phase, players, gifts, current, blocked } = game;
-  const opened = gifts.filter(gift => gift.owner !== null).length;
+  const claimed = gifts.filter(gift => gift.owner !== null).length;
   setText("status", { setup: demoMode ? "Demo game" : "Game setup", playing: "Game in progress", finished: "Exchange complete" }[phase]);
   setText("stat-players", players.length);
-  setText("stat-open", opened + " / " + players.length);
+  setText("stat-claimed", claimed + " / " + players.length);
   setText("stat-steals", gifts.reduce((total, gift) => total + gift.steals, 0));
   setText("turn-note", phase === "setup" ? "Players take turns in the order shown." : "Track each player and their gift.");
   const notes = {
-    setup: "Each player brings one wrapped gift.",
+    setup: "Each player brings one gift. Keep all gifts wrapped.",
     playing: game.mobileChoices ? "The current player chooses on their phone." :
-      current === null ? "" : players[current] + ", open a gift or steal an available one.",
+      current === null ? "" : players[current] + ", pick an unclaimed gift or steal an available one.",
     finished: "Every player has a gift."
   };
   setText("board-note", notes[phase]);
@@ -235,19 +235,19 @@ function dashboard() {
   const board = document.querySelector("#gifts");
   if (!gifts.length) board.append(element("p", "Gift slots appear when the exchange starts.", "empty"));
   gifts.forEach((gift, index) => {
-    const wrapped = gift.owner === null;
+    const unclaimed = gift.owner === null;
     const locked = gift.steals >= stealLimit;
     const card = element(game.mobileChoices ? "div" : "button", undefined, "gift");
-    const icon = element("span", wrapped ? "◇" : "◆", "gift-icon");
+    const icon = element("span", unclaimed ? "◇" : "◆", "gift-icon");
     icon.setAttribute("aria-hidden", "true");
     const label = "Gift " + (index + 1);
-    const detail = wrapped ? "Wrapped" : players[gift.owner] + " · " +
+    const detail = unclaimed ? "Unclaimed" : players[gift.owner] + " · " +
       (locked ? "Locked" : index === blocked ? "Just stolen" : gift.steals + "/" + stealLimit + " steals");
     card.append(icon, element("strong", label), element("small", detail));
     if (!game.mobileChoices) {
       card.type = "button";
       card.disabled = phase !== "playing" || locked || index === blocked;
-      card.setAttribute("aria-label", (wrapped ? "Open " : "Steal ") + label + ", " + detail);
+      card.setAttribute("aria-label", (unclaimed ? "Pick " : "Steal ") + label + ", " + detail);
       card.onclick = () => chooseGift(index);
     }
     board.append(card);
@@ -336,10 +336,10 @@ function rules() {
   const steps = element("ol");
   [
     "Each player brings one wrapped gift. The host can spin to draw the turn order before the exchange starts.",
-    "On your turn, open a wrapped gift or steal an unlocked gift from another player.",
-    "If someone steals your gift, pick again. You can open a gift or steal a different one.",
+    "On your turn, pick an unclaimed gift or steal an unlocked gift from another player. Keep gifts wrapped.",
+    "If someone steals your gift, pick again. You can pick an unclaimed gift or steal a different one.",
     "A gift is locked after three steals and stays with its current owner.",
-    "Opening a wrapped gift ends the round. The exchange ends when every gift has been opened."
+    "Picking an unclaimed gift ends the round. The exchange ends when everyone has a gift."
   ].forEach(step => steps.append(element("li", step)));
   panel.append(steps);
   view.append(panel);
@@ -364,13 +364,13 @@ function screenDisplay() {
     const suspense = Date.now() < reveal.revealAt;
     board.classList.add("screen-gift-reveal");
     heading.append(
-      element("p", suspense ? "CHOICE LOCKED IN" : reveal.action === "steal" ? "GIFT STOLEN" : "GIFT OPENED", "screen-status"),
+      element("p", suspense ? "CHOICE LOCKED IN" : reveal.action === "steal" ? "GIFT STOLEN" : "GIFT PICKED", "screen-status"),
       element("h1", reveal.actor)
     );
     const gift = element("div", suspense ? "?" : String(reveal.giftId), "reveal-gift" + (suspense ? " reveal-suspense" : ""));
     gift.setAttribute("aria-hidden", "true");
     heading.append(gift, element("p", suspense ? "The choice will be revealed in a moment…" :
-      (reveal.action === "steal" ? "Stole gift " : "Opened gift ") + reveal.giftId, "screen-action"));
+      (reveal.action === "steal" ? "Stole gift " : "Picked gift ") + reveal.giftId, "screen-action"));
   } else if (active) {
     if (active.endsAt > Date.now()) {
       board.classList.add("screen-draw");
@@ -387,11 +387,11 @@ function screenDisplay() {
       board.append(order);
     }
   } else if (phase === "playing") {
-    const opened = gifts.filter(gift => gift.owner !== null).length;
+    const claimed = gifts.filter(gift => gift.owner !== null).length;
     const available = gifts.flatMap((gift, index) => gift.owner !== null &&
       gift.steals < stealLimit && index !== blocked ? [index + 1] : []);
     const action = game.mobileChoices ? "Choose your gift on your phone." :
-      available.length ? "Open a wrapped gift or steal an available gift." : "Open a wrapped gift.";
+      available.length ? "Pick an unclaimed gift or steal an available gift." : "Pick a wrapped gift. Keep it wrapped.";
     heading.append(
       element("p", blocked === null ? "UP NOW" : "YOUR GIFT WAS STOLEN · PICK AGAIN", "screen-status"),
       element("h1", players[current]),
@@ -400,7 +400,7 @@ function screenDisplay() {
     if (available.length) {
       board.append(element("p", "Available to steal · " + available.join(", "), "screen-gifts"));
     }
-    board.append(element("p", opened + " / " + gifts.length + " gifts opened", "screen-progress"));
+    board.append(element("p", claimed + " / " + gifts.length + " gifts claimed", "screen-progress"));
   } else {
     const finished = phase === "finished";
     heading.append(
@@ -527,7 +527,7 @@ function watchPhonePosition(panel, status, token) {
     for (const choice of draw.choices) {
       const button = element("button", undefined, "outline phone-choice");
       button.type = "button";
-      button.append(element("strong", choice.action + " gift " + choice.id));
+      button.append(element("strong", (choice.action === "Steal" ? "Steal" : "Pick") + " gift " + choice.id));
       if (choice.owner) button.append(element("small", "From " + choice.owner));
       button.onclick = async () => {
         if (choosing) return;
@@ -731,11 +731,9 @@ function registration() {
 }
 
 document.querySelector("#reset").onclick = () => {
-  const message = demoMode ? "Restart the demo with the sample roster?" : "Reset the exchange and remove all players and gifts?";
-  if (!window.confirm(message)) return;
-  const mobileChoices = game.mobileChoices;
-  game = newGame();
-  if (mobileChoices) game.mobileChoices = true;
+  if (!window.confirm("Reset turns and gifts? All registered players will stay on the roster.")) return;
+  const { players, mobileChoices } = game;
+  game = { ...newGame(), players: [...players], mobileChoices };
   update().then(saved => {
     if (!saved) return;
     draw = null;
