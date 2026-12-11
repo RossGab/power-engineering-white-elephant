@@ -25,11 +25,14 @@ main{width:100%;max-width:1440px;margin:0 auto;padding:34px clamp(20px,4vw,62px)
 .screen-board::before,.screen-board::after{content:"";position:absolute;z-index:-1;bottom:clamp(8px,1.4vh,18px);width:min(24vw,39vh,385px);aspect-ratio:1;background:url("christmas-paper-cut.png") center/contain no-repeat;pointer-events:none}
 .screen-board::before{right:0}
 .screen-board::after{left:0;transform:scaleX(-1)}
-.screen-canopy{position:absolute;inset:0;pointer-events:none;z-index:-1}
-.screen-canopy::before,.screen-canopy::after{content:"";position:absolute;top:0;width:min(24vw,34vh,340px);aspect-ratio:1;background:url("christmas-palm-corner.png") center/contain no-repeat}
-.screen-canopy::before{left:0}
-.screen-canopy::after{right:0;transform:scaleX(-1)}
-.hero-art,.screen-board::before,.screen-board::after,.screen-canopy::before,.screen-canopy::after{
+.screen-canopy,.screen-palms{position:absolute;inset:0;pointer-events:none;z-index:-1}
+.screen-palms{z-index:-2}
+.screen-canopy::before,.screen-canopy::after,.screen-palms::before,.screen-palms::after{content:"";position:absolute;background-repeat:no-repeat;background-size:contain}
+.screen-canopy::before,.screen-canopy::after{top:0;width:min(22vw,32vh,320px);aspect-ratio:1;background-image:url("christmas-palm-paper-cut.png");background-position:center top}
+.screen-palms::before,.screen-palms::after{bottom:clamp(54px,13vh,180px);width:min(23vw,350px);height:min(52vh,550px);background-image:url("christmas-lit-palm-tree.png");background-position:center bottom}
+.screen-canopy::before,.screen-palms::before{left:0}
+.screen-canopy::after,.screen-palms::after{right:0;transform:scaleX(-1)}
+.hero-art,.screen-board::before,.screen-board::after,.screen-canopy::before,.screen-canopy::after,.screen-palms::before,.screen-palms::after{
   filter:drop-shadow(6px 0 0 #fff) drop-shadow(-6px 0 0 #fff)
     drop-shadow(0 6px 0 #fff) drop-shadow(0 -6px 0 #fff)
     drop-shadow(0 2px 2px #56351e26);

@@ -197,8 +197,10 @@ function screenDisplay() {
   const { phase, players, gifts, current, blocked } = game;
   const board = element("section", undefined, "screen-board");
   const canopy = element("div", undefined, "screen-canopy");
+  const palms = element("div", undefined, "screen-palms");
   canopy.setAttribute("aria-hidden", "true");
-  board.append(canopy);
+  palms.setAttribute("aria-hidden", "true");
+  board.append(palms, canopy);
   const heading = element("div", undefined, "screen-heading");
   heading.setAttribute("aria-live", "polite");
   const banner = phase === "setup" ? "CHRISTMAS GET TOGETHER" : "POWER ENGINEERS · CHRISTMAS GET TOGETHER";
