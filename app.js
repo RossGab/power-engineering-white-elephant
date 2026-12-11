@@ -18,8 +18,38 @@ function load() {
 }
 
 let game = load();
+const session = window.eventSession;
+let revision = -1;
+let saving = false;
+let savedGame = null;
 
-function update(focus) {
+async function update(focus) {
+  if (session?.mode === "host") {
+    saving = true;
+    view.inert = true;
+    document.querySelector("#reset").disabled = true;
+    try {
+      const response = await fetch("/api/game", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ game, revision })
+      });
+      const state = await response.json();
+      if (!response.ok && response.status !== 409) throw new Error(state.error);
+      acceptGame(state);
+      if (response.status === 409) window.alert("The roster changed. Review it and try again.");
+    } catch {
+      game = structuredClone(savedGame);
+      window.alert("The change could not be saved. Check the connection and try again.");
+    } finally {
+      saving = false;
+      view.inert = false;
+      document.querySelector("#reset").disabled = false;
+    }
+    render();
+    if (focus) document.querySelector(focus)?.focus();
+    return;
+  }
   try {
     localStorage.setItem(storageKey, JSON.stringify(game));
   } catch {
@@ -27,6 +57,35 @@ function update(focus) {
   }
   render();
   if (focus) document.querySelector(focus)?.focus();
+}
+
+function acceptGame(state) {
+  revision = state.revision;
+  game = state.game;
+  savedGame = structuredClone(game);
+}
+
+async function refreshGame() {
+  if (saving) return;
+  try {
+    const response = await fetch("/api/game", { cache: "no-store" });
+    if (!response.ok) throw new Error();
+    const state = await response.json();
+    if (saving || state.revision <= revision) return;
+    const input = document.querySelector("#player-name");
+    const restoreFocus = input && document.activeElement === input;
+    acceptGame(state);
+    render();
+    const replacement = document.querySelector("#player-name");
+    if (replacement && input) {
+      replacement.value = input.value;
+      if (restoreFocus) replacement.focus();
+    }
+    view.inert = false;
+    document.querySelector("#reset").disabled = false;
+  } catch {
+    if (revision < 0) view.textContent = "Waiting for the local game server.";
+  }
 }
 
 function start() {
@@ -134,6 +193,20 @@ function roster() {
   panel.append(element("h2", "Player roster"), element("p", game.phase === "setup"
     ? "Add players in the order they’ll take their first turn."
     : "The roster is locked once the exchange starts."));
+  if (game.phase === "setup" && session?.mode === "host") {
+    const links = element("div", undefined, "join-links");
+    links.append(element("p", "Share the registration link with guests on the same Wi-Fi."));
+    const addresses = element("ul");
+    session.joinURLs.forEach(url => {
+      const row = element("li");
+      const link = element("a", url);
+      link.href = url;
+      row.append(link);
+      addresses.append(row);
+    });
+    links.append(addresses);
+    panel.append(links);
+  }
   if (game.phase === "setup") {
     const form = element("form", undefined, "player-form");
     const input = element("input");
@@ -233,6 +306,11 @@ function screenDisplay() {
 
 function render() {
   const route = location.hash.slice(1);
+  if (session?.mode === "join" || session?.mode === "preview") {
+    document.body.classList.add("join-mode");
+    registration();
+    return;
+  }
   const showingDisplay = route === "display";
   document.body.classList.toggle("display-mode", showingDisplay);
   view.replaceChildren();
@@ -253,6 +331,73 @@ function render() {
   ({ dashboard, players: roster, rules })[page]();
 }
 
+function registration() {
+  const preview = session.mode === "preview";
+  document.title = "Join White Elephant | Power Engineers";
+  const panel = element("section", undefined, "panel join-panel");
+  const status = element("p");
+  status.setAttribute("role", "status");
+  const form = element("form", undefined, "player-form");
+  const input = element("input");
+  input.id = "guest-name";
+  input.name = "name";
+  input.autocomplete = "name";
+  input.required = true;
+  input.maxLength = 50;
+  const label = element("label", "Your name");
+  label.htmlFor = input.id;
+  const submit = element("button", "Join the exchange", "primary");
+  form.append(label, input, submit);
+  const art = element("img", undefined, "join-art");
+  art.src = "christmas-paper-cut.png";
+  art.alt = "";
+  panel.append(
+    element("p", "Christmas Get Together", "join-event"),
+    element("h1", "Power Engineers"),
+    element("h2", "Join White Elephant")
+  );
+  if (preview) panel.append(element("p", "Phone preview. Use a sample name to try the form."));
+  panel.append(form, status, art);
+  view.replaceChildren(panel);
+  if (!preview) fetch("/api/join").then(response => response.json()).then(({ accepting }) => {
+    if (accepting === false && !submit.disabled) {
+      form.hidden = true;
+      status.textContent = "Registration closed. The exchange has already started.";
+    }
+  }).catch(() => {});
+  form.onsubmit = async event => {
+    event.preventDefault();
+    if (preview) {
+      if (!input.value.trim()) {
+        status.textContent = "Enter a sample name.";
+        return;
+      }
+      form.hidden = true;
+      status.textContent = "Preview complete. A live registration would appear on the host roster.";
+      return;
+    }
+    submit.disabled = true;
+    try {
+      const response = await fetch("/api/join", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: input.value })
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        status.textContent = result.error;
+        return;
+      }
+      form.hidden = true;
+      status.textContent = "You’re on the roster, " + result.name + ". Watch the presentation screen for your turn.";
+    } catch {
+      status.textContent = "Couldn’t reach the host. Check that you’re on the same Wi-Fi and try again.";
+    } finally {
+      submit.disabled = false;
+    }
+  };
+}
+
 document.querySelector("#reset").onclick = () => {
   if (!window.confirm("Reset the exchange and remove all players and gifts?")) return;
   game = newGame();
@@ -260,9 +405,16 @@ document.querySelector("#reset").onclick = () => {
 };
 window.addEventListener("hashchange", render);
 window.addEventListener("storage", event => {
-  if (event.key === storageKey) {
+  if (!session && event.key === storageKey) {
     game = load();
     render();
   }
 });
-render();
+if (session?.mode === "host") {
+  view.inert = true;
+  document.querySelector("#reset").disabled = true;
+  refreshGame();
+  window.setInterval(refreshGame, 1000);
+} else {
+  render();
+}
