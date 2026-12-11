@@ -54,13 +54,15 @@
       return state;
     },
     load: () => load(),
-    async save(game, revision) {
+    async save(game, revision, publishDraw) {
       if (loadedRevision > revision) return { state: await load(), conflict: true };
       const nextRegistrations = new Map([...registrations].filter(([, record]) => game.players.includes(record.name)));
+      let result;
       try {
-        await call(secret, "save", {
+        result = await call(secret, "save", {
           requests: snapshotRequests(game, nextRegistrations, revision + 1),
-          revision: revision + 1
+          revision: revision + 1,
+          publishDraw
         });
       } catch (error) {
         if (error.status === 409) return { state: await load(), conflict: true };
@@ -68,7 +70,7 @@
       }
       loadedRevision = revision + 1;
       registrations = nextRegistrations;
-      return { state: { game, revision: revision + 1 }, conflict: false };
+      return { state: { game, revision: revision + 1, drawEndsAt: result?.drawEndsAt }, conflict: false };
     }
   };
 })();

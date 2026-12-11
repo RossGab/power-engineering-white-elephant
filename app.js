@@ -32,28 +32,30 @@ let savedGame = null;
 let draw = readDraw();
 let drawTimer;
 let hostUnlocked = false;
+let publishedDrawEndsAt;
 
-async function saveHostState() {
-  if (cloudHost) return session.save(game, revision);
+async function saveHostState(publishDraw) {
+  if (cloudHost) return session.save(game, revision, publishDraw);
   const response = await fetch("/api/game", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ game, revision })
+    body: JSON.stringify({ game, revision, publishDraw })
   });
   const state = await response.json();
   if (!response.ok && response.status !== 409) throw new Error(state.error);
   return { state, conflict: response.status === 409 };
 }
 
-async function update(focus) {
+async function update(focus, publishDraw = false) {
   if (connectedHost) {
     saving = true;
     let saved = false;
     view.inert = true;
     document.querySelector("#reset").disabled = true;
     try {
-      const { state, conflict } = await saveHostState();
+      const { state, conflict } = await saveHostState(publishDraw);
       acceptGame(state);
+      if (publishDraw) publishedDrawEndsAt = state.drawEndsAt;
       saved = !conflict;
       if (conflict) window.alert("The game changed. Review it and try again.");
     } catch {
@@ -101,8 +103,8 @@ async function drawTurnOrder() {
     [order[index], order[other]] = [order[other], order[index]];
   }
   game.players = order;
-  if (!await update()) return;
-  draw = { order: [...order], endsAt: Date.now() + drawDuration };
+  if (!await update(undefined, true)) return;
+  draw = { order: [...order], endsAt: publishedDrawEndsAt || Date.now() + drawDuration };
   try {
     localStorage.setItem(drawKey, JSON.stringify(draw));
   } catch {
@@ -478,8 +480,48 @@ async function onlineRegistration(action, data = {}) {
   });
   if (!response.ok) throw new Error("Registration is temporarily unavailable. Try again.");
   const result = await response.json();
-  if (!result.ok) throw new Error(result.error || "Registration is temporarily unavailable. Try again.");
+  if (!result.ok) {
+    const error = new Error(result.error || "Registration is temporarily unavailable. Try again.");
+    error.status = result.status;
+    throw error;
+  }
   return result.data;
+}
+
+function watchPhonePosition(panel, status, token) {
+  let lastDrawId;
+  async function check() {
+    if (!panel.isConnected) return;
+    let nextCheck = true;
+    try {
+      const closed = phoneAccessMessage();
+      if (closed) {
+        status.textContent = closed;
+        return;
+      }
+      if (!document.hidden) {
+        const draw = await onlineRegistration("position", { token });
+        if (!panel.isConnected) return;
+        if (draw.drawId && draw.drawId !== lastDrawId) {
+          lastDrawId = draw.drawId;
+          status.classList.add("phone-position");
+          status.textContent = "You’re #" + draw.position + " in the turn order (" + draw.count + " players).";
+          navigator.vibrate?.([180, 100, 180]);
+        } else if (!draw.drawId) {
+          status.classList.remove("phone-position");
+          status.textContent = "Keep this page open. Your turn number will appear after the spin.";
+        }
+      }
+    } catch (error) {
+      if (error.status === 401 || error.status === 403) {
+        status.textContent = error.message;
+        nextCheck = false;
+      }
+    } finally {
+      if (nextCheck && panel.isConnected && !phoneAccessMessage()) window.setTimeout(check, 5000);
+    }
+  }
+  check();
 }
 
 const eventOpensAt = Date.parse("2026-12-19T00:00:00+08:00");
@@ -567,12 +609,16 @@ function registration() {
     return result;
   }
 
-  function complete(name) {
+  function complete(name, positionToken) {
     form.replaceChildren();
     form.hidden = true;
     status.textContent = preview
       ? "Preview complete. A live registration would appear on the host roster."
       : "You’re on the roster, " + name + ". Watch the presentation screen for your turn.";
+    if (positionToken && session.mode === "online") {
+      status.textContent = "You’re on the roster, " + name + ". Keep this page open for your turn number.";
+      watchPhonePosition(panel, status, positionToken);
+    }
   }
 
   function enterName() {
@@ -584,7 +630,7 @@ function registration() {
       if (!name.value.trim()) throw new Error("Enter your name on the roster.");
       if (preview) return complete(name.value);
       const result = await post("finish", { challengeId, name: name.value });
-      complete(result.name);
+      complete(result.name, result.positionToken);
     });
     name.focus();
   }
@@ -603,7 +649,7 @@ function registration() {
         return enterName();
       }
       const result = await post("verify", { challengeId, code: code.value });
-      if (result.name) return complete(result.name);
+      if (result.name) return complete(result.name, result.positionToken);
       challengeId = result.challengeId;
       enterName();
     });
