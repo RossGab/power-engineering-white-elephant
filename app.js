@@ -306,7 +306,7 @@ function screenDisplay() {
 
 function render() {
   const route = location.hash.slice(1);
-  if (session?.mode === "join" || session?.mode === "preview") {
+  if (["join", "online", "preview"].includes(session?.mode)) {
     document.body.classList.add("join-mode");
     registration();
     return;
@@ -331,6 +331,19 @@ function render() {
   ({ dashboard, players: roster, rules })[page]();
 }
 
+async function onlineRegistration(action, data = {}) {
+  const response = await fetch(session.endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "text/plain;charset=UTF-8" },
+    body: JSON.stringify({ action: "join:" + action, ...data }),
+    signal: AbortSignal.timeout(12000)
+  });
+  if (!response.ok) throw new Error("Registration is temporarily unavailable. Try again.");
+  const result = await response.json();
+  if (!result.ok) throw new Error(result.error || "Registration is temporarily unavailable. Try again.");
+  return result.data;
+}
+
 function registration() {
   const preview = session.mode === "preview";
   document.title = "Join White Elephant | Power Engineers";
@@ -349,6 +362,11 @@ function registration() {
   if (preview) panel.append(element("p", "Phone preview. Use a sample email."));
   panel.append(form, status, art);
   view.replaceChildren(panel);
+  if (session.mode === "online" && session.accepting === false) {
+    form.hidden = true;
+    status.textContent = "Registration closed. The exchange has already started.";
+    return;
+  }
 
   let challengeId;
 
@@ -381,6 +399,7 @@ function registration() {
   }
 
   async function post(route, data) {
+    if (session.mode === "online") return onlineRegistration(route, data);
     let response;
     try {
       response = await fetch("/api/join/" + route, {
@@ -463,7 +482,15 @@ window.addEventListener("storage", event => {
     render();
   }
 });
-if (session?.mode === "host") {
+if (session?.mode === "online") {
+  document.body.classList.add("join-mode");
+  view.textContent = "Opening White Elephant registration…";
+  onlineRegistration("status").then(result => {
+    session.accepting = result.accepting;
+  }).catch(() => {
+    session.mode = "preview";
+  }).finally(render);
+} else if (session?.mode === "host") {
   view.inert = true;
   document.querySelector("#reset").disabled = true;
   refreshGame();
