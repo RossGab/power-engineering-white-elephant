@@ -22,7 +22,10 @@
     if (gameRows.length !== 1 || state[0] !== "white-elephant" ||
         !["setup", "playing", "finished"].includes(state[1]) ||
         !Number.isInteger(state[3]) || !Number.isInteger(state[5]) ||
-        playerRows.some((row, i) => row[0] !== i + 1 || row[3] !== i + 1 || typeof row[2] !== "string") ||
+        playerRows.some((row, i) => {
+          const turnOrder = row[3] === "" || row[3] == null ? row[0] : row[3];
+          return row[0] !== i + 1 || turnOrder !== i + 1 || typeof row[2] !== "string";
+        }) ||
         giftRows.some((row, i) => row[0] !== i + 1 || !Number.isInteger(row[2]))) {
       throw new Error("The spreadsheet contains an invalid game snapshot.");
     }
