@@ -485,7 +485,7 @@ async function onlineRegistration(action, data = {}) {
 const eventOpensAt = Date.parse("2026-12-19T00:00:00+08:00");
 const eventClosesAt = Date.parse("2026-12-21T00:00:00+08:00");
 function phoneAccessMessage(now = Date.now()) {
-  if (now < eventOpensAt) return "Come back on December 19 to sign in. See you there!";
+  if (now < eventOpensAt && !session?.allowEarlyTest) return "Come back on December 19 to sign in. See you there!";
   if (now >= eventClosesAt) return "The December 19–20 White Elephant event has ended. Sign-in is closed.";
   return "";
 }
@@ -660,7 +660,9 @@ function openOnlineRegistration() {
 if (session?.mode === "online") {
   openOnlineRegistration();
   const untilOpen = eventOpensAt - Date.now();
-  if (untilOpen > 0 && untilOpen < 2147483647) window.setTimeout(openOnlineRegistration, untilOpen);
+  if (!session.allowEarlyTest && untilOpen > 0 && untilOpen < 2147483647) {
+    window.setTimeout(openOnlineRegistration, untilOpen);
+  }
 } else if (session?.mode === "host") {
   view.inert = true;
   document.querySelector("#reset").disabled = true;
