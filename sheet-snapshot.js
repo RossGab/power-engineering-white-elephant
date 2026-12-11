@@ -16,7 +16,8 @@
 
     const [playerRows, giftRows, gameRows] = data;
     if (!playerRows.length && !giftRows.length && !gameRows.length) return null;
-    const state = gameRows[0];
+    const state = gameRows[0] || [];
+    const [, , , , , , , , revealId, revealAt, nextTurnAt, actor, giftId, action] = state;
     const index = value => value === "" || value == null ? null : Number(value) - 1;
     if (gameRows.length !== 1 || state[0] !== "white-elephant" ||
         !["setup", "playing", "finished"].includes(state[1]) ||
@@ -37,7 +38,8 @@
       game: {
         players: playerRows.map(row => row[2]),
         gifts: giftRows.map(row => ({ owner: index(row[1]), steals: row[2] })),
-        phase: state[1], current: index(state[2]), round: state[3], blocked: index(state[4])
+        phase: state[1], current: index(state[2]), round: state[3], blocked: index(state[4]),
+        reveal: revealId ? { id: revealId, revealAt, nextTurnAt, actor, giftId, action } : undefined
       }
     };
   }

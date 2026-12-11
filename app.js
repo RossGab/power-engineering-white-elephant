@@ -164,7 +164,7 @@ function start() {
 }
 
 function chooseGift(index) {
-  if (game.phase !== "playing") return;
+  if (game.phase !== "playing" || game.mobileChoices) return;
   const gift = game.gifts[index];
   if (!gift || index === game.blocked || gift.steals >= stealLimit) return;
   const previousOwner = gift.owner;
@@ -208,7 +208,8 @@ function dashboard() {
   setText("turn-note", phase === "setup" ? "Players take turns in the order shown." : "Track each player and their gift.");
   const notes = {
     setup: "Each player brings one wrapped gift.",
-    playing: current === null ? "" : players[current] + ", open a gift or steal an available one.",
+    playing: game.mobileChoices ? "The current player chooses on their phone." :
+      current === null ? "" : players[current] + ", open a gift or steal an available one.",
     finished: "Every player has a gift."
   };
   setText("board-note", notes[phase]);
@@ -236,18 +237,20 @@ function dashboard() {
   gifts.forEach((gift, index) => {
     const wrapped = gift.owner === null;
     const locked = gift.steals >= stealLimit;
-    const button = element("button", undefined, "gift");
-    button.type = "button";
-    button.disabled = phase !== "playing" || locked || index === blocked;
+    const card = element(game.mobileChoices ? "div" : "button", undefined, "gift");
     const icon = element("span", wrapped ? "◇" : "◆", "gift-icon");
     icon.setAttribute("aria-hidden", "true");
     const label = "Gift " + (index + 1);
     const detail = wrapped ? "Wrapped" : players[gift.owner] + " · " +
       (locked ? "Locked" : index === blocked ? "Just stolen" : gift.steals + "/" + stealLimit + " steals");
-    button.append(icon, element("strong", label), element("small", detail));
-    button.setAttribute("aria-label", (wrapped ? "Open " : "Steal ") + label + ", " + detail);
-    button.onclick = () => chooseGift(index);
-    board.append(button);
+    card.append(icon, element("strong", label), element("small", detail));
+    if (!game.mobileChoices) {
+      card.type = "button";
+      card.disabled = phase !== "playing" || locked || index === blocked;
+      card.setAttribute("aria-label", (wrapped ? "Open " : "Steal ") + label + ", " + detail);
+      card.onclick = () => chooseGift(index);
+    }
+    board.append(card);
   });
 
   const turns = document.querySelector("#turns");
@@ -356,7 +359,19 @@ function screenDisplay() {
   board.append(element("div", banner, "screen-brand"), heading);
 
   const active = turnDraw();
-  if (active) {
+  const reveal = game.reveal;
+  if (reveal?.nextTurnAt > Date.now()) {
+    const suspense = Date.now() < reveal.revealAt;
+    board.classList.add("screen-gift-reveal");
+    heading.append(
+      element("p", suspense ? "CHOICE LOCKED IN" : reveal.action === "steal" ? "GIFT STOLEN" : "GIFT OPENED", "screen-status"),
+      element("h1", reveal.actor)
+    );
+    const gift = element("div", suspense ? "?" : String(reveal.giftId), "reveal-gift" + (suspense ? " reveal-suspense" : ""));
+    gift.setAttribute("aria-hidden", "true");
+    heading.append(gift, element("p", suspense ? "The choice will be revealed in a moment…" :
+      (reveal.action === "steal" ? "Stole gift " : "Opened gift ") + reveal.giftId, "screen-action"));
+  } else if (active) {
     if (active.endsAt > Date.now()) {
       board.classList.add("screen-draw");
       const wheel = element("div", undefined, "draw-wheel");
@@ -375,7 +390,8 @@ function screenDisplay() {
     const opened = gifts.filter(gift => gift.owner !== null).length;
     const available = gifts.flatMap((gift, index) => gift.owner !== null &&
       gift.steals < stealLimit && index !== blocked ? [index + 1] : []);
-    const action = available.length ? "Open a wrapped gift or steal an available gift." : "Open a wrapped gift.";
+    const action = game.mobileChoices ? "Choose your gift on your phone." :
+      available.length ? "Open a wrapped gift or steal an available gift." : "Open a wrapped gift.";
     heading.append(
       element("p", blocked === null ? "UP NOW" : "YOUR GIFT WAS STOLEN · PICK AGAIN", "screen-status"),
       element("h1", players[current]),
@@ -399,9 +415,10 @@ function screenDisplay() {
 function render() {
   window.clearTimeout(drawTimer);
   const active = turnDraw();
-  if (active?.endsAt > Date.now()) {
-    drawTimer = window.setTimeout(render, active.endsAt - Date.now() + 15);
-  }
+  const now = Date.now();
+  const nextTransition = [active?.endsAt, game.reveal?.revealAt, game.reveal?.nextTurnAt]
+    .filter(time => time > now).sort((a, b) => a - b)[0];
+  if (nextTransition) drawTimer = window.setTimeout(render, nextTransition - now + 15);
   const route = location.hash.slice(1);
   if (["join", "online", "preview"].includes(session?.mode)) {
     document.body.classList.add("join-mode");
@@ -461,7 +478,7 @@ function unlockHost() {
       acceptGame(await session.connect(key));
       hostUnlocked = true;
       document.querySelector(".side-foot").textContent = "Google Sheets · live game";
-      window.setInterval(refreshGame, 5000);
+      window.setInterval(refreshGame, game.mobileChoices ? 2500 : 5000);
       render();
     } catch (error) {
       status.textContent = error.message;
@@ -490,6 +507,49 @@ async function onlineRegistration(action, data = {}) {
 
 function watchPhonePosition(panel, status, token) {
   let lastDrawId;
+  let lastTurn;
+  let choosing = false;
+  const turnPanel = element("section", undefined, "phone-turn");
+  status.after(turnPanel);
+
+  function showTurn(draw) {
+    const turn = [draw.phase, draw.revealing, draw.revision, draw.yourTurn].join(":");
+    if (!draw.phase || turn === lastTurn) return;
+    lastTurn = turn;
+    const message = element("p", draw.revealing ? "Choice locked in. Watch the big screen." :
+      draw.phase === "finished" ? "The exchange is complete. Happy holidays!" :
+      draw.yourTurn ? "You’re up! Choose a gift." :
+      draw.current ? "Waiting for " + draw.current + " to choose." : "Waiting for the host to start.", "phone-turn-message");
+    message.setAttribute("role", "status");
+    turnPanel.replaceChildren(message);
+    if (!draw.yourTurn) return;
+    const grid = element("div", undefined, "phone-choice-grid");
+    for (const choice of draw.choices) {
+      const button = element("button", undefined, "outline phone-choice");
+      button.type = "button";
+      button.append(element("strong", choice.action + " gift " + choice.id));
+      if (choice.owner) button.append(element("small", "From " + choice.owner));
+      button.onclick = async () => {
+        if (choosing) return;
+        choosing = true;
+        grid.inert = true;
+        message.textContent = "Submitting your choice…";
+        try {
+          await onlineRegistration("choose", { token, giftId: choice.id, revision: draw.revision });
+          grid.remove();
+          message.textContent = "Choice locked in. Watch the big screen.";
+        } catch (error) {
+          message.textContent = error.message;
+          grid.inert = false;
+        } finally {
+          choosing = false;
+        }
+      };
+      grid.append(button);
+    }
+    turnPanel.append(grid);
+  }
+
   async function check() {
     if (!panel.isConnected) return;
     let nextCheck = true;
@@ -499,26 +559,28 @@ function watchPhonePosition(panel, status, token) {
         status.textContent = closed;
         return;
       }
-      if (!document.hidden) {
+      if (!document.hidden && !choosing) {
         const draw = await onlineRegistration("position", { token });
-        if (!panel.isConnected) return;
+        if (!panel.isConnected || choosing) return;
         if (draw.drawId && draw.drawId !== lastDrawId) {
           lastDrawId = draw.drawId;
           status.classList.add("phone-position");
           status.textContent = "You’re #" + draw.position + " in the turn order (" + draw.count + " players).";
           navigator.vibrate?.([180, 100, 180]);
-        } else if (!draw.drawId) {
+        } else if (!draw.drawId && (!draw.phase || draw.phase === "setup")) {
           status.classList.remove("phone-position");
           status.textContent = "Keep this page open. Your turn number will appear after the spin.";
         }
+        showTurn(draw);
       }
     } catch (error) {
       if (error.status === 401 || error.status === 403) {
         status.textContent = error.message;
+        turnPanel.replaceChildren();
         nextCheck = false;
       }
     } finally {
-      if (nextCheck && panel.isConnected && !phoneAccessMessage()) window.setTimeout(check, 5000);
+      if (nextCheck && panel.isConnected && !phoneAccessMessage()) window.setTimeout(check, 3000);
     }
   }
   check();
@@ -671,7 +733,9 @@ function registration() {
 document.querySelector("#reset").onclick = () => {
   const message = demoMode ? "Restart the demo with the sample roster?" : "Reset the exchange and remove all players and gifts?";
   if (!window.confirm(message)) return;
+  const mobileChoices = game.mobileChoices;
   game = newGame();
+  if (mobileChoices) game.mobileChoices = true;
   update().then(saved => {
     if (!saved) return;
     draw = null;
