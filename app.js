@@ -344,6 +344,14 @@ async function onlineRegistration(action, data = {}) {
   return result.data;
 }
 
+const eventOpensAt = Date.parse("2026-12-19T00:00:00+08:00");
+const eventClosesAt = Date.parse("2026-12-21T00:00:00+08:00");
+function phoneAccessMessage(now = Date.now()) {
+  if (now < eventOpensAt) return "Sign-in opens December 19, 2026 at 12:00 AM Philippine time.";
+  if (now >= eventClosesAt) return "The December 19–20 White Elephant event has ended. Sign-in is closed.";
+  return "";
+}
+
 function registration() {
   const preview = session.mode === "preview";
   document.title = "Join White Elephant | Power Engineers";
@@ -362,10 +370,14 @@ function registration() {
   if (preview) panel.append(element("p", "Phone preview. Use a sample email."));
   panel.append(form, status, art);
   view.replaceChildren(panel);
-  if (session.mode === "online" && session.accepting === false) {
+  const accessMessage = !preview && (phoneAccessMessage() || session.connectionError);
+  if (accessMessage) {
     form.hidden = true;
-    status.textContent = "Registration closed. The exchange has already started.";
+    status.textContent = accessMessage;
     return;
+  }
+  if (session.mode === "online" && session.accepting === false) {
+    status.textContent = "New registrations are closed. Registered players can still sign in.";
   }
 
   let challengeId;
@@ -399,6 +411,8 @@ function registration() {
   }
 
   async function post(route, data) {
+    const closed = phoneAccessMessage();
+    if (closed) throw new Error(closed);
     if (session.mode === "online") return onlineRegistration(route, data);
     let response;
     try {
@@ -482,14 +496,24 @@ window.addEventListener("storage", event => {
     render();
   }
 });
-if (session?.mode === "online") {
+function openOnlineRegistration() {
+  if (phoneAccessMessage()) {
+    render();
+    return;
+  }
   document.body.classList.add("join-mode");
   view.textContent = "Opening White Elephant registration…";
   onlineRegistration("status").then(result => {
     session.accepting = result.accepting;
   }).catch(() => {
-    session.mode = "preview";
+    session.connectionError = "Sign-in is temporarily unavailable. Refresh the page to try again.";
   }).finally(render);
+}
+
+if (session?.mode === "online") {
+  openOnlineRegistration();
+  const untilOpen = eventOpensAt - Date.now();
+  if (untilOpen > 0 && untilOpen < 2147483647) window.setTimeout(openOnlineRegistration, untilOpen);
 } else if (session?.mode === "host") {
   view.inert = true;
   document.querySelector("#reset").disabled = true;
