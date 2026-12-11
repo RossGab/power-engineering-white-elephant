@@ -1,6 +1,8 @@
 ﻿"use strict";
 
 const storageKey = "power-engineering-white-elephant-v1";
+const drawKey = storageKey + "-turn-draw";
+const drawDuration = 6500;
 const stealLimit = 3;
 const view = document.querySelector("#view");
 const titles = { dashboard: "Host controls", players: "Players", rules: "How to play" };
@@ -22,10 +24,13 @@ const session = window.eventSession;
 let revision = -1;
 let saving = false;
 let savedGame = null;
+let draw = readDraw();
+let drawTimer;
 
 async function update(focus) {
   if (session?.mode === "host") {
     saving = true;
+    let saved = false;
     view.inert = true;
     document.querySelector("#reset").disabled = true;
     try {
@@ -37,6 +42,7 @@ async function update(focus) {
       const state = await response.json();
       if (!response.ok && response.status !== 409) throw new Error(state.error);
       acceptGame(state);
+      saved = response.ok;
       if (response.status === 409) window.alert("The roster changed. Review it and try again.");
     } catch {
       game = structuredClone(savedGame);
@@ -48,7 +54,7 @@ async function update(focus) {
     }
     render();
     if (focus) document.querySelector(focus)?.focus();
-    return;
+    return saved;
   }
   try {
     localStorage.setItem(storageKey, JSON.stringify(game));
@@ -57,6 +63,40 @@ async function update(focus) {
   }
   render();
   if (focus) document.querySelector(focus)?.focus();
+  return true;
+}
+
+function readDraw() {
+  try {
+    return JSON.parse(localStorage.getItem(drawKey));
+  } catch {
+    return null;
+  }
+}
+
+function turnDraw() {
+  if (game.phase !== "setup" || !Array.isArray(draw?.order) ||
+      draw.order.length !== game.players.length ||
+      draw.order.some((name, index) => name !== game.players[index])) return null;
+  return draw;
+}
+
+async function drawTurnOrder() {
+  if (saving || game.phase !== "setup" || game.players.length < 2 || turnDraw()?.endsAt > Date.now()) return;
+  const order = [...game.players];
+  for (let index = order.length - 1; index > 0; index--) {
+    const other = Math.floor(Math.random() * (index + 1));
+    [order[index], order[other]] = [order[other], order[index]];
+  }
+  game.players = order;
+  if (!await update()) return;
+  draw = { order: [...order], endsAt: Date.now() + drawDuration };
+  try {
+    localStorage.setItem(drawKey, JSON.stringify(draw));
+  } catch {
+    window.alert("This browser couldn’t share the spin with the presentation tab. The shuffled order is saved.");
+  }
+  render();
 }
 
 function acceptGame(state) {
@@ -89,7 +129,7 @@ async function refreshGame() {
 }
 
 function start() {
-  if (game.phase !== "setup" || game.players.length < 2) return;
+  if (game.phase !== "setup" || game.players.length < 2 || turnDraw()?.endsAt > Date.now()) return;
   game.gifts = game.players.map(() => ({ owner: null, steals: 0 }));
   game.phase = "playing";
   game.current = 0;
@@ -151,6 +191,15 @@ function dashboard() {
   if (phase === "setup") {
     action.textContent = players.length < 2 ? "Add players" : "Start exchange";
     action.onclick = players.length < 2 ? () => { location.hash = "players"; } : start;
+    if (players.length >= 2) {
+      const active = turnDraw();
+      const spinning = active?.endsAt > Date.now();
+      const roulette = element("button", spinning ? "Drawing turn order…" : active ? "Spin again" : "Spin for turn order", "outline draw-button");
+      roulette.onclick = drawTurnOrder;
+      roulette.disabled = spinning;
+      action.disabled = spinning;
+      action.after(roulette);
+    }
   } else {
     action.remove();
   }
@@ -256,7 +305,7 @@ function rules() {
   panel.append(element("h2", "Exchange rules"));
   const steps = element("ol");
   [
-    "Each player brings one wrapped gift. The host adds everyone in the agreed turn order.",
+    "Each player brings one wrapped gift. The host can spin to draw the turn order before the exchange starts.",
     "On your turn, open a wrapped gift or steal an unlocked gift from another player.",
     "If someone steals your gift, pick again. You can open a gift or steal a different one.",
     "A gift is locked after three steals and stays with its current owner.",
@@ -279,7 +328,23 @@ function screenDisplay() {
   const banner = phase === "setup" ? "CHRISTMAS GET TOGETHER" : "POWER ENGINEERS · CHRISTMAS GET TOGETHER";
   board.append(element("div", banner, "screen-brand"), heading);
 
-  if (phase === "playing") {
+  const active = turnDraw();
+  if (active) {
+    if (active.endsAt > Date.now()) {
+      board.classList.add("screen-draw");
+      const wheel = element("div", undefined, "draw-wheel");
+      wheel.setAttribute("aria-hidden", "true");
+      wheel.style.setProperty("--draw-delay", Math.min(0, active.endsAt - Date.now() - drawDuration) + "ms");
+      wheel.append(element("span"));
+      heading.append(element("h1", "Drawing the turn order"), wheel);
+    } else {
+      heading.append(element("p", "FIRST TO PICK", "screen-status"), element("h1", players[0]));
+      const order = element("ol", undefined, "screen-order");
+      order.setAttribute("aria-label", "Turn order");
+      players.forEach(name => order.append(element("li", name)));
+      board.append(order);
+    }
+  } else if (phase === "playing") {
     const opened = gifts.filter(gift => gift.owner !== null).length;
     const available = gifts.flatMap((gift, index) => gift.owner !== null &&
       gift.steals < stealLimit && index !== blocked ? [index + 1] : []);
@@ -305,6 +370,11 @@ function screenDisplay() {
 }
 
 function render() {
+  window.clearTimeout(drawTimer);
+  const active = turnDraw();
+  if (active?.endsAt > Date.now()) {
+    drawTimer = window.setTimeout(render, active.endsAt - Date.now() + 15);
+  }
   const route = location.hash.slice(1);
   if (["join", "online", "preview"].includes(session?.mode)) {
     document.body.classList.add("join-mode");
@@ -487,11 +557,19 @@ function registration() {
 document.querySelector("#reset").onclick = () => {
   if (!window.confirm("Reset the exchange and remove all players and gifts?")) return;
   game = newGame();
-  update();
+  update().then(saved => {
+    if (!saved) return;
+    draw = null;
+    try { localStorage.removeItem(drawKey); } catch {}
+    render();
+  });
 };
 window.addEventListener("hashchange", render);
 window.addEventListener("storage", event => {
-  if (!session && event.key === storageKey) {
+  if (event.key === drawKey) {
+    draw = readDraw();
+    if (location.hash === "#display" || location.hash === "#dashboard" || !location.hash) render();
+  } else if (!session && event.key === storageKey) {
     game = load();
     render();
   }
