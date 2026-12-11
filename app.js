@@ -1,7 +1,11 @@
 ﻿"use strict";
 
-const demoMode = !window.eventSession && new URLSearchParams(location.search).get("demo") === "1";
-const storageKey = "power-engineering-white-elephant-v1" + (demoMode ? "-demo" : "");
+const session = window.eventSession;
+const demoMode = !session && new URLSearchParams(location.search).get("demo") === "1";
+const cloudHost = session?.mode === "cloud-host";
+const cloudDisplay = session?.mode === "cloud-display";
+const connectedHost = cloudHost || session?.mode === "host";
+const storageKey = "power-engineering-white-elephant-v1" + (demoMode ? "-demo" : cloudHost || cloudDisplay ? "-cloud" : "");
 const drawKey = storageKey + "-turn-draw";
 const drawDuration = 6500;
 const stealLimit = 3;
@@ -21,31 +25,37 @@ function load() {
   }
 }
 
-let game = load();
-const session = window.eventSession;
+let game = cloudHost ? newGame() : load();
 let revision = -1;
 let saving = false;
 let savedGame = null;
 let draw = readDraw();
 let drawTimer;
+let hostUnlocked = false;
+
+async function saveHostState() {
+  if (cloudHost) return session.save(game, revision);
+  const response = await fetch("/api/game", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ game, revision })
+  });
+  const state = await response.json();
+  if (!response.ok && response.status !== 409) throw new Error(state.error);
+  return { state, conflict: response.status === 409 };
+}
 
 async function update(focus) {
-  if (session?.mode === "host") {
+  if (connectedHost) {
     saving = true;
     let saved = false;
     view.inert = true;
     document.querySelector("#reset").disabled = true;
     try {
-      const response = await fetch("/api/game", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ game, revision })
-      });
-      const state = await response.json();
-      if (!response.ok && response.status !== 409) throw new Error(state.error);
+      const { state, conflict } = await saveHostState();
       acceptGame(state);
-      saved = response.ok;
-      if (response.status === 409) window.alert("The roster changed. Review it and try again.");
+      saved = !conflict;
+      if (conflict) window.alert("The game changed. Review it and try again.");
     } catch {
       game = structuredClone(savedGame);
       window.alert("The change could not be saved. Check the connection and try again.");
@@ -105,14 +115,27 @@ function acceptGame(state) {
   revision = state.revision;
   game = state.game;
   savedGame = structuredClone(game);
+  if (cloudHost) {
+    try {
+      // The display receives game fields only. Credentials and registration records stay in memory.
+      localStorage.setItem(storageKey, JSON.stringify(game));
+    } catch {
+      document.querySelector(".side-foot").textContent = "Browser storage unavailable · display updates are paused";
+    }
+  }
+}
+
+async function loadHostState() {
+  if (cloudHost) return session.load();
+  const response = await fetch("/api/game", { cache: "no-store" });
+  if (!response.ok) throw new Error();
+  return response.json();
 }
 
 async function refreshGame() {
   if (saving) return;
   try {
-    const response = await fetch("/api/game", { cache: "no-store" });
-    if (!response.ok) throw new Error();
-    const state = await response.json();
+    const state = await loadHostState();
     if (saving || state.revision <= revision) return;
     const input = document.querySelector("#player-name");
     const restoreFocus = input && document.activeElement === input;
@@ -244,9 +267,9 @@ function roster() {
   panel.append(element("h2", "Player roster"), element("p", game.phase === "setup"
     ? "Add players in the order they’ll take their first turn."
     : "The roster is locked once the exchange starts."));
-  if (game.phase === "setup" && session?.mode === "host") {
+  if (game.phase === "setup" && connectedHost) {
     const links = element("div", undefined, "join-links");
-    links.append(element("p", "Share the registration link with guests on the same Wi-Fi."));
+    links.append(element("p", cloudHost ? "Share the registration link with guests." : "Share the registration link with guests on the same Wi-Fi."));
     const addresses = element("ul");
     session.joinURLs.forEach(url => {
       const row = element("li");
@@ -383,12 +406,16 @@ function render() {
     registration();
     return;
   }
-  const showingDisplay = route === "display";
+  const showingDisplay = cloudDisplay || route === "display";
   document.body.classList.toggle("display-mode", showingDisplay);
   view.replaceChildren();
   if (showingDisplay) {
     document.title = "Power Engineers | Screen display";
     screenDisplay();
+    return;
+  }
+  if (cloudHost && !hostUnlocked) {
+    unlockHost();
     return;
   }
 
@@ -401,6 +428,45 @@ function render() {
   });
   document.querySelector("#reset").hidden = game.players.length === 0;
   ({ dashboard, players: roster, rules })[page]();
+}
+
+function unlockHost() {
+  setText("page-title", "Host controls");
+  document.querySelector("#reset").hidden = true;
+  const panel = element("section", undefined, "panel");
+  const form = element("form", undefined, "host-unlock");
+  const label = element("label", "Host key");
+  label.htmlFor = "host-key";
+  const input = element("input");
+  input.type = "password";
+  input.id = "host-key";
+  input.required = true;
+  input.autocomplete = "off";
+  const button = element("button", "Unlock host controls", "primary");
+  const status = element("p");
+  status.setAttribute("role", "status");
+  form.append(label, input, button);
+  panel.append(element("h2", "Connect to the live game"), form, status);
+  view.append(panel);
+
+  form.onsubmit = async event => {
+    event.preventDefault();
+    button.disabled = true;
+    status.textContent = "Connecting to Google Sheets…";
+    const key = input.value.trim();
+    input.value = "";
+    try {
+      acceptGame(await session.connect(key));
+      hostUnlocked = true;
+      document.querySelector(".side-foot").textContent = "Google Sheets · live game";
+      window.setInterval(refreshGame, 5000);
+      render();
+    } catch (error) {
+      status.textContent = error.message;
+      button.disabled = false;
+      input.focus();
+    }
+  };
 }
 
 async function onlineRegistration(action, data = {}) {
@@ -572,7 +638,7 @@ window.addEventListener("storage", event => {
   if (event.key === drawKey) {
     draw = readDraw();
     if (location.hash === "#display" || location.hash === "#dashboard" || !location.hash) render();
-  } else if (!session && event.key === storageKey) {
+  } else if ((!session || cloudDisplay) && event.key === storageKey) {
     game = load();
     render();
   }

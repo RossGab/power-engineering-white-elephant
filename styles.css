@@ -71,3 +71,5 @@ main{width:100%;max-width:1440px;margin:0 auto;padding:34px clamp(20px,4vw,62px)
 .screen-order li::before{content:counter(turn);color:#aa242f;min-width:1.6em;text-align:center}
 .screen-order li:first-child{background:#d6e7b7}
 @media(prefers-reduced-motion:reduce){.draw-wheel span{animation:none}}
+.host-unlock{display:grid;max-width:420px;gap:10px;margin:18px 0 0}
+.host-unlock input{width:100%;min-width:0;padding:10px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--white)}

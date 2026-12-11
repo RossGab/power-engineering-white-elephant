@@ -1,0 +1,74 @@
+﻿"use strict";
+
+(function () {
+  if (window.eventSession || location.origin !== "https://rossgab.github.io" ||
+      new URLSearchParams(location.search).get("demo") === "1") return;
+  if (location.hash === "#display") {
+    window.eventSession = { mode: "cloud-display" };
+    return;
+  }
+
+  const endpoint = "https://script.google.com/macros/s/AKfycbwhUAK3_DtWwZbbtIjJiC4CPZj9Wf4JSw6pZzhH686D4YAbLGUFry83Z5EKr1LTPs-C/exec";
+  const { decodeSnapshot, snapshotRequests } = window.whiteElephantSnapshot;
+  let secret;
+  let registrations = new Map();
+  let loadedRevision = -1;
+
+  async function call(key, action, payload = {}) {
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=UTF-8" },
+      body: JSON.stringify({ action, secret: key, ...payload }),
+      signal: AbortSignal.timeout(15000)
+    });
+    if (!response.ok) throw new Error("Couldn’t reach the host database. Try again.");
+    const result = await response.json();
+    if (!result.ok) {
+      const error = new Error(result.status === 403 ? "Check your host key and try again." : result.error);
+      error.status = result.status;
+      throw error;
+    }
+    return result.data;
+  }
+
+  async function load(key = secret) {
+    const { valueRanges } = await call(key, "load");
+    const snapshot = decodeSnapshot(valueRanges) || {
+      game: { players: [], gifts: [], phase: "setup", round: 0, current: null, blocked: null },
+      revision: 0, registrations: new Map()
+    };
+    if (snapshot.revision >= loadedRevision) {
+      loadedRevision = snapshot.revision;
+      registrations = snapshot.registrations;
+    }
+    return { game: snapshot.game, revision: snapshot.revision };
+  }
+
+  window.eventSession = {
+    mode: "cloud-host",
+    joinURLs: ["https://rossgab.github.io/power-engineering-white-elephant/join/"],
+    async connect(key) {
+      if (!/^[a-f0-9]{64}$/i.test(key)) throw new Error("Enter the 64-character host key.");
+      const state = await load(key);
+      secret = key;
+      return state;
+    },
+    load: () => load(),
+    async save(game, revision) {
+      if (loadedRevision > revision) return { state: await load(), conflict: true };
+      const nextRegistrations = new Map([...registrations].filter(([, record]) => game.players.includes(record.name)));
+      try {
+        await call(secret, "save", {
+          requests: snapshotRequests(game, nextRegistrations, revision + 1),
+          revision: revision + 1
+        });
+      } catch (error) {
+        if (error.status === 409) return { state: await load(), conflict: true };
+        throw error;
+      }
+      loadedRevision = revision + 1;
+      registrations = nextRegistrations;
+      return { state: { game, revision: revision + 1 }, conflict: false };
+    }
+  };
+})();
