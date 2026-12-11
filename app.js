@@ -1,6 +1,7 @@
 ﻿"use strict";
 
-const storageKey = "power-engineering-white-elephant-v1";
+const demoMode = !window.eventSession && new URLSearchParams(location.search).get("demo") === "1";
+const storageKey = "power-engineering-white-elephant-v1" + (demoMode ? "-demo" : "");
 const drawKey = storageKey + "-turn-draw";
 const drawDuration = 6500;
 const stealLimit = 3;
@@ -8,7 +9,8 @@ const view = document.querySelector("#view");
 const titles = { dashboard: "Host controls", players: "Players", rules: "How to play" };
 
 function newGame() {
-  return { players: [], gifts: [], phase: "setup", round: 0, current: null, blocked: null };
+  const players = demoMode ? ["Alex", "Sam", "Jamie", "Taylor", "Casey", "Robin"] : [];
+  return { players, gifts: [], phase: "setup", round: 0, current: null, blocked: null };
 }
 
 function load() {
@@ -174,7 +176,7 @@ function dashboard() {
   view.append(document.querySelector("#dashboard-template").content.cloneNode(true));
   const { phase, players, gifts, current, blocked } = game;
   const opened = gifts.filter(gift => gift.owner !== null).length;
-  setText("status", { setup: "Game setup", playing: "Game in progress", finished: "Exchange complete" }[phase]);
+  setText("status", { setup: demoMode ? "Demo game" : "Game setup", playing: "Game in progress", finished: "Exchange complete" }[phase]);
   setText("stat-players", players.length);
   setText("stat-open", opened + " / " + players.length);
   setText("stat-steals", gifts.reduce((total, gift) => total + gift.steals, 0));
@@ -555,7 +557,8 @@ function registration() {
 }
 
 document.querySelector("#reset").onclick = () => {
-  if (!window.confirm("Reset the exchange and remove all players and gifts?")) return;
+  const message = demoMode ? "Restart the demo with the sample roster?" : "Reset the exchange and remove all players and gifts?";
+  if (!window.confirm(message)) return;
   game = newGame();
   update().then(saved => {
     if (!saved) return;
