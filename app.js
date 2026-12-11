@@ -331,6 +331,25 @@ function render() {
   ({ dashboard, players: roster, rules })[page]();
 }
 
+async function selfieData(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const scale = Math.min(1, 960 / Math.max(image.width, image.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(image.width * scale));
+    canvas.height = Math.max(1, Math.round(image.height * scale));
+    canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/jpeg", 0.78).split(",")[1];
+  } catch {
+    throw new Error("Couldn’t open a selfie. Retake it with the phone camera.");
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 function registration() {
   const preview = session.mode === "preview";
   document.title = "Join White Elephant | Power Engineers";
@@ -338,16 +357,6 @@ function registration() {
   const status = element("p");
   status.setAttribute("role", "status");
   const form = element("form", undefined, "player-form");
-  const input = element("input");
-  input.id = "guest-name";
-  input.name = "name";
-  input.autocomplete = "name";
-  input.required = true;
-  input.maxLength = 50;
-  const label = element("label", "Your name");
-  label.htmlFor = input.id;
-  const submit = element("button", "Join the exchange", "primary");
-  form.append(label, input, submit);
   const art = element("img", undefined, "join-art");
   art.src = "christmas-paper-cut.png";
   art.alt = "";
@@ -356,46 +365,120 @@ function registration() {
     element("h1", "Power Engineers"),
     element("h2", "Join White Elephant")
   );
-  if (preview) panel.append(element("p", "Phone preview. Use a sample name to try the form."));
+  if (preview) panel.append(element("p", "Phone preview. Use a sample email and sample photos."));
   panel.append(form, status, art);
   view.replaceChildren(panel);
-  if (!preview) fetch("/api/join").then(response => response.json()).then(({ accepting }) => {
-    if (accepting === false && !submit.disabled) {
-      form.hidden = true;
-      status.textContent = "Registration closed. The exchange has already started.";
-    }
-  }).catch(() => {});
-  form.onsubmit = async event => {
-    event.preventDefault();
-    if (preview) {
-      if (!input.value.trim()) {
-        status.textContent = "Enter a sample name.";
-        return;
+
+  let challengeId;
+
+  function field(id, title, type) {
+    const input = element("input");
+    input.id = id;
+    input.type = type;
+    input.required = true;
+    const label = element("label", title);
+    label.htmlFor = id;
+    form.append(label, input);
+    return input;
+  }
+
+  function step(buttonLabel, action) {
+    const submit = element("button", buttonLabel, "primary");
+    form.append(submit);
+    form.onsubmit = async event => {
+      event.preventDefault();
+      submit.disabled = true;
+      status.textContent = "";
+      try {
+        await action();
+      } catch (error) {
+        status.textContent = error.message;
+      } finally {
+        submit.disabled = false;
       }
-      form.hidden = true;
-      status.textContent = "Preview complete. A live registration would appear on the host roster.";
-      return;
-    }
-    submit.disabled = true;
+    };
+  }
+
+  async function post(route, data) {
+    let response;
     try {
-      const response = await fetch("/api/join", {
+      response = await fetch("/api/join/" + route, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: input.value })
+        body: JSON.stringify(data)
       });
-      const result = await response.json();
-      if (!response.ok) {
-        status.textContent = result.error;
-        return;
-      }
-      form.hidden = true;
-      status.textContent = "You’re on the roster, " + result.name + ". Watch the presentation screen for your turn.";
     } catch {
-      status.textContent = "Couldn’t reach the host. Check that you’re on the same Wi-Fi and try again.";
-    } finally {
-      submit.disabled = false;
+      throw new Error("Couldn’t reach the host. Check your Wi-Fi and try again.");
     }
-  };
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error);
+    return result;
+  }
+
+  function complete(name) {
+    form.replaceChildren();
+    form.hidden = true;
+    status.textContent = preview
+      ? "Preview complete. A live registration would appear on the host roster."
+      : "You’re on the roster, " + name + ". Watch the presentation screen for your turn.";
+  }
+
+  function captureSelfies() {
+    form.replaceChildren();
+    const name = field("guest-name", "Your name on the roster", "text");
+    name.autocomplete = "name";
+    name.maxLength = 50;
+    const instructions = element("p", "Take three separate selfies to complete registration.");
+    instructions.className = "selfie-instructions";
+    form.append(instructions);
+    const inputs = ["Selfie 1", "Selfie 2", "Selfie 3"].map((title, index) => {
+      const input = field("selfie-" + (index + 1), title, "file");
+      input.accept = "image/*";
+      input.setAttribute("capture", "user");
+      return input;
+    });
+    step("Complete registration", async () => {
+      if (!name.value.trim()) throw new Error("Enter your name on the roster.");
+      if (preview) return complete(name.value);
+      const photos = [];
+      for (const input of inputs) photos.push(await selfieData(input.files[0]));
+      const result = await post("finish", { challengeId, name: name.value, photos });
+      complete(result.name);
+    });
+    name.focus();
+  }
+
+  function verifyEmail() {
+    form.replaceChildren();
+    status.textContent = preview ? "Use sample code 123456." : "Check your email for a six-digit code.";
+    const code = field("email-code", "Sign-in code", "text");
+    code.autocomplete = "one-time-code";
+    code.inputMode = "numeric";
+    code.maxLength = 6;
+    code.pattern = "[0-9]{6}";
+    step("Verify email", async () => {
+      if (preview) {
+        if (code.value !== "123456") throw new Error("Use sample code 123456.");
+        return captureSelfies();
+      }
+      const result = await post("verify", { challengeId, code: code.value });
+      if (result.name) return complete(result.name);
+      challengeId = result.challengeId;
+      captureSelfies();
+    });
+    code.focus();
+  }
+
+  const email = field("guest-email", "Email address", "email");
+  email.autocomplete = "email";
+  email.maxLength = 254;
+  step("Send sign-in code", async () => {
+    if (!preview) {
+      const result = await post("email", { email: email.value });
+      challengeId = result.challengeId;
+    }
+    verifyEmail();
+  });
 }
 
 document.querySelector("#reset").onclick = () => {
