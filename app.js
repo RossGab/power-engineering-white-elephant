@@ -811,6 +811,7 @@ function registration() {
   function complete(name, positionToken, restoredDrawId) {
     form.replaceChildren();
     form.hidden = true;
+    panel.prepend(element("p", name, "player-nickname"));
     status.textContent = preview
       ? "Preview complete. A live registration would appear on the host roster."
       : "You’re on the roster, " + name + ". Watch the presentation screen for your turn.";

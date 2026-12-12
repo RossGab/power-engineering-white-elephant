@@ -47,6 +47,7 @@ main{width:100%;max-width:1440px;margin:0 auto;padding:34px clamp(20px,4vw,62px)
 .join-event{display:inline-block;padding:.45em .75em;border:3px solid #fff;border-radius:4px 12px;background:#183e2c;color:#fff8e8!important;font-weight:800;letter-spacing:.06em;text-transform:uppercase;transform:rotate(-2deg);font-size:12px}
 .join-panel h1{margin:12px 0 5px;font:800 clamp(28px,8.8vw,48px)/1.04 'Fraunces',Georgia,serif;paint-order:stroke fill;-webkit-text-stroke:5px #fff}
 .join-panel h2{color:#aa242f;font-size:clamp(18px,5vw,23px)}
+.join-panel .player-nickname{width:fit-content;max-width:100%;margin:0 auto 12px 0;padding:5px 11px;border:3px solid #fff;border-radius:5px 13px;background:#f6d4d0;color:#682128;font-weight:800;font-size:clamp(14px,4vw,20px);text-align:left;overflow-wrap:anywhere}
 .join-panel .player-form{display:grid;gap:12px;margin:22px 0}
 .join-panel .player-form[hidden]{display:none}
 .join-panel .player-form input{width:100%;min-height:46px;font-size:16px}
