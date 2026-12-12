@@ -82,6 +82,11 @@ main{width:100%;max-width:1440px;margin:0 auto;padding:34px clamp(20px,4vw,62px)
 .phone-choice-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
 .phone-choice{min-height:56px;overflow-wrap:anywhere}
 .phone-choice strong,.phone-choice small{display:block}
+.phone-choice-grid[hidden]{display:none}
+.phone-confirm{margin-top:12px;padding:12px;background:#f1dfac;border:3px solid #fff;border-radius:8px 18px}
+.join-panel .phone-confirm p{margin:0 0 10px;color:#183e2c;font-weight:800;overflow-wrap:anywhere}
+.phone-confirm-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+.phone-confirm-actions button{min-height:44px}
 nav a[hidden]{display:none}
 .demo-player-label{display:block;text-align:left;font-weight:700;margin-top:12px}
 .demo-player{width:100%;padding:10px;min-height:44px;margin:5px 0 12px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--white);font:inherit}

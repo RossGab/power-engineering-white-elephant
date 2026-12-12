@@ -516,20 +516,50 @@ function renderDemoPhone() {
     const grid = element("div", undefined, "phone-choice-grid");
     game.gifts.forEach((gift, index) => {
       if (index === game.blocked || gift.steals >= stealLimit || gift.owner === game.current) return;
-      const button = phoneChoiceButton({ id: index + 1, action: gift.owner === null ? "Pick" : "Steal", owner: game.players[gift.owner] });
-      button.onclick = () => chooseGift(index, demoPlayer);
-      grid.append(button);
+      const choice = { id: index + 1, action: gift.owner === null ? "Pick" : "Steal", owner: game.players[gift.owner] };
+      grid.append(phoneChoiceButton(grid, choice, () => chooseGift(index, demoPlayer)));
     });
     panel.append(grid);
   }
   view.replaceChildren(panel);
 }
 
-function phoneChoiceButton(choice) {
+function phoneChoiceButton(grid, choice, onConfirm) {
+  const action = choice.action === "Steal" ? "Steal" : "Pick";
   const button = element("button", undefined, "outline phone-choice");
   button.type = "button";
-  button.append(element("strong", (choice.action === "Steal" ? "Steal" : "Pick") + " gift " + choice.id));
+  button.append(element("strong", action + " gift " + choice.id));
   if (choice.owner) button.append(element("small", "From " + choice.owner));
+  button.onclick = () => {
+    const prompt = element("div", undefined, "phone-confirm");
+    prompt.setAttribute("role", "group");
+    prompt.setAttribute("aria-label", "Confirm gift choice");
+    const question = action + " gift " + choice.id + (choice.owner ? " from " + choice.owner : "") + "?";
+    const cancel = element("button", "Cancel", "outline");
+    const confirm = element("button", "Confirm " + action.toLowerCase(), "primary");
+    cancel.type = confirm.type = "button";
+    const actions = element("div", undefined, "phone-confirm-actions");
+    actions.append(cancel, confirm);
+    prompt.append(element("p", question), actions);
+    function close() {
+      prompt.remove();
+      grid.hidden = false;
+    }
+    cancel.onclick = () => {
+      close();
+      button.focus();
+    };
+    prompt.onkeydown = event => {
+      if (event.key === "Escape") cancel.click();
+    };
+    confirm.onclick = () => {
+      close();
+      onConfirm();
+    };
+    grid.hidden = true;
+    grid.after(prompt);
+    cancel.focus();
+  };
   return button;
 }
 
@@ -648,8 +678,7 @@ function watchPhonePosition(panel, status, playerSession, signedOut) {
     if (!draw.yourTurn) return;
     const grid = element("div", undefined, "phone-choice-grid");
     for (const choice of draw.choices) {
-      const button = phoneChoiceButton(choice);
-      button.onclick = async () => {
+      const button = phoneChoiceButton(grid, choice, async () => {
         if (choosing) return;
         choosing = true;
         grid.inert = true;
@@ -664,7 +693,7 @@ function watchPhonePosition(panel, status, playerSession, signedOut) {
         } finally {
           choosing = false;
         }
-      };
+      });
       grid.append(button);
     }
     turnPanel.append(grid);
