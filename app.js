@@ -538,7 +538,7 @@ function rules() {
 function drawSlotMachine({ order, endsAt }) {
   const machine = element("div", undefined, "draw-machine");
   machine.setAttribute("aria-hidden", "true");
-  machine.style.setProperty("--draw-duration", drawDuration + "ms");
+  machine.style.setProperty("--draw-duration", drawDuration - 900 + "ms");
   machine.style.setProperty("--draw-delay", Math.min(0, endsAt - Date.now() - drawDuration) + "ms");
 
   const cards = order.map(name => {
@@ -549,12 +549,12 @@ function drawSlotMachine({ order, endsAt }) {
     return card;
   });
 
-  // Each reel shows every player and the center reel lands on the first pick.
-  [-1, 0, 1].forEach((offset, index) => {
+  // Stagger the reels' starting positions and land all three on the first pick.
+  [1, 2, 0].forEach((offset, index) => {
     const reel = element("div", undefined, "draw-reel");
     const track = element("div", undefined, "draw-track");
-    const start = (offset + order.length) % order.length;
-    const steps = order.length * (index === 1 ? 3 : 2);
+    const start = offset % order.length;
+    const steps = order.length * (index + 2) - start;
     track.style.setProperty("--draw-travel", -(steps / (steps + 1) * 100) + "%");
     for (let step = 0; step <= steps; step++) {
       track.append(cards[(start + step) % cards.length].cloneNode(true));
