@@ -441,6 +441,33 @@ function appendScreenPortrait(heading, name) {
   if (portrait) heading.append(portrait);
 }
 
+function addFinalePortraits(board, heading, players) {
+  const portraits = players.flatMap(name => {
+    const portrait = playerPortrait(name, "finale-portrait");
+    if (!portrait) return [];
+    portrait.alt = name;
+    return [portrait];
+  });
+  if (!portraits.length) return;
+
+  board.classList.add("screen-finale");
+  const midway = Math.ceil(portraits.length / 2);
+  const rows = [portraits.slice(0, midway), portraits.slice(midway)];
+  rows.forEach((portraitsInRow, rowIndex) => {
+    if (!portraitsInRow.length) return;
+    const row = element("ul", undefined, "finale-portraits");
+    row.setAttribute("aria-label", rowIndex ? "More player portraits" : "Player portraits");
+    portraitsInRow.forEach((portrait, index) => {
+      const slot = element("li");
+      portrait.style.setProperty("--portrait-delay", -((index * 245 + rowIndex * 390) % 1400) + "ms");
+      slot.append(portrait);
+      row.append(slot);
+    });
+    if (rowIndex === 0) heading.before(row);
+    else board.append(row);
+  });
+}
+
 function stealTransfer(from, to, giftId, revealAt) {
   const transfer = element("div", undefined, "steal-transfer");
   transfer.style.setProperty("--steal-delay", -Math.min(3000, Math.max(0, Date.now() - revealAt)) + "ms");
@@ -563,7 +590,8 @@ function screenDisplay() {
       element("h1", finished ? "Exchange complete" : "Power Engineers"),
       element("p", finished ? "Everyone has a gift. Happy holidays!" : "Waiting for the host to start White Elephant.", "screen-action")
     );
-    if (!finished) board.append(element("p", "December 19–20, 2026 · Akasya Villa", "screen-progress"));
+    if (finished) addFinalePortraits(board, heading, players);
+    else board.append(element("p", "December 19–20, 2026 · Akasya Villa", "screen-progress"));
   }
   view.append(board);
 }
