@@ -8,7 +8,7 @@
     return;
   }
 
-  const endpoint = "https://script.google.com/macros/s/AKfycbxpMhiA5jMYwI7k7k9TqwbhGkjouygpC0s2IUyVKtasSi-4iD9bzwnraJIhJ8HLV6Nd/exec";
+  const endpoint = "https://script.google.com/macros/s/AKfycbxu44oyYmc1hgW6mi6-ai718KQKqYTDbsFCeaxKUkaDTPIx8gacH-UYmyCR71VgAVwO/exec";
   const { decodeSnapshot, snapshotRequests } = window.whiteElephantSnapshot;
   let secret;
   let registrations = new Map();
