@@ -590,6 +590,23 @@ async function onlineRegistration(action, data = {}) {
 }
 
 const phoneSessionKey = "power-engineering-white-elephant-player";
+const phoneDeviceKey = "power-engineering-white-elephant-device";
+let temporaryPhoneDevice;
+
+function phoneDevice() {
+  try {
+    const saved = sessionStorage.getItem(phoneDeviceKey);
+    if (saved) return saved;
+  } catch {}
+  if (!temporaryPhoneDevice) {
+    temporaryPhoneDevice = Array.from(crypto.getRandomValues(new Uint8Array(32)),
+      byte => byte.toString(16).padStart(2, "0")).join("");
+  }
+  try {
+    sessionStorage.setItem(phoneDeviceKey, temporaryPhoneDevice);
+  } catch {}
+  return temporaryPhoneDevice;
+}
 
 function readPhoneSession() {
   try {
@@ -738,7 +755,8 @@ function registration() {
     return;
   }
   if (session.mode === "online" && session.accepting === false) {
-    status.textContent = "New registrations are closed. Registered players can still sign in.";
+    status.textContent = session.nameOnly ? "New players can join when the game is in setup." :
+      "New registrations are closed. Registered players can still sign in.";
   }
 
   let challengeId;
@@ -849,6 +867,17 @@ function registration() {
     return;
   }
 
+  if (session.nameOnly) {
+    const name = field("guest-name", "Nickname", "text");
+    name.autocomplete = "nickname";
+    name.maxLength = 50;
+    step("Join the game", async () => {
+      const result = await post("name", { name: name.value, device: phoneDevice() });
+      complete(result.name, result.positionToken);
+    });
+    return;
+  }
+
   const email = field("guest-email", "Email address", "email");
   email.autocomplete = "email";
   email.maxLength = 254;
@@ -863,8 +892,8 @@ function registration() {
 
 document.querySelector("#reset").onclick = () => {
   if (!window.confirm("Reset turns and gifts? All registered players will stay on the roster.")) return;
-  const { players, mobileChoices } = game;
-  game = { ...newGame(), players: [...players], mobileChoices };
+  const { players, mobileChoices, nameOnly } = game;
+  game = { ...newGame(), players: [...players], mobileChoices, nameOnly };
   update().then(saved => {
     if (!saved) return;
     draw = null;
@@ -891,6 +920,7 @@ function openOnlineRegistration() {
   view.textContent = "Opening White Elephant registration…";
   onlineRegistration("status").then(result => {
     session.accepting = result.accepting;
+    session.nameOnly = result.nameOnly === true;
   }).catch(() => {
     session.connectionError = "Sign-in is temporarily unavailable. Refresh the page to try again.";
   }).finally(render);

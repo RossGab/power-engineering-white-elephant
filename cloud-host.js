@@ -32,7 +32,7 @@
   }
 
   async function load(key = secret) {
-    const { valueRanges, mobileChoices } = await call(key, "load");
+    const { valueRanges, mobileChoices, nameOnly } = await call(key, "load");
     const snapshot = decodeSnapshot(valueRanges) || {
       game: { players: [], gifts: [], phase: "setup", round: 0, current: null, blocked: null },
       revision: 0, registrations: new Map()
@@ -41,7 +41,7 @@
       loadedRevision = snapshot.revision;
       registrations = snapshot.registrations;
     }
-    return { game: { ...snapshot.game, mobileChoices: mobileChoices === true }, revision: snapshot.revision };
+    return { game: { ...snapshot.game, mobileChoices: mobileChoices === true, nameOnly: nameOnly === true }, revision: snapshot.revision };
   }
 
   window.eventSession = {

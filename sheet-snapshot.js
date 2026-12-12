@@ -30,9 +30,9 @@
       throw new Error("The spreadsheet contains an invalid game snapshot.");
     }
     const registrations = new Map();
-    for (const [, email, name] of playerRows) {
-      if (typeof email === "string" && email) {
-        registrations.set(identifyEmail(email), { email, name });
+    for (const [, email, name, , , , deviceId] of playerRows) {
+      if (email || deviceId) {
+        registrations.set(email ? identifyEmail(email) : "device:" + deviceId, { email, name, deviceId });
       }
     }
     return {
@@ -47,13 +47,17 @@
     };
   }
   function snapshotRequests(game, registrations, revision) {
-    const byName = new Map([...registrations.values()].map(record => [record.name, record.email]));
+    const byName = new Map([...registrations.values()].map(record => [record.name, record]));
     const held = new Map(game.gifts.map((gift, index) => [gift.owner, index + 1]));
     const id = index => index === null ? "" : index + 1;
     const data = [
-      game.players.map((name, index) => [
-        index + 1, byName.get(name) || "", name, index + 1, byName.has(name) ? "Email verified" : "Host added", held.get(index) || ""
-      ]),
+      game.players.map((name, index) => {
+        const record = byName.get(name);
+        const status = record?.deviceId ? "Joined" : record?.email ? "Email verified" : "Host added";
+        const row = [index + 1, record?.email || "", name, index + 1, status, held.get(index) || ""];
+        if (game.nameOnly) row.push(record?.deviceId || "");
+        return row;
+      }),
       game.gifts.map((gift, index) => [
         index + 1, id(gift.owner), gift.steals, gift.owner === null ? "Unclaimed" : gift.steals >= 3 ? "Locked" : "Claimed"
       ]),
@@ -62,7 +66,7 @@
     if (data.some(rows => rows.length > 999)) throw new Error("The sheet has reached its 999-row event limit.");
     return tabs.map((tab, index) => ({
       updateCells: {
-        range: { sheetId: tab.id, startRowIndex: 1, endRowIndex: 1000, startColumnIndex: 0, endColumnIndex: tab.headers.length },
+        range: { sheetId: tab.id, startRowIndex: 1, endRowIndex: 1000, startColumnIndex: 0, endColumnIndex: tab.headers.length + (index === 0 && game.nameOnly ? 1 : 0) },
         rows: data[index].map(row => ({
           values: row.map(value => ({ userEnteredValue: typeof value === "number" ? { numberValue: value } : { stringValue: value } }))
         })),
