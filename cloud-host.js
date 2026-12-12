@@ -1,4 +1,4 @@
-﻿"use strict";
+"use strict";
 
 (function () {
   if (window.eventSession || location.origin !== "https://rossgab.github.io" ||
@@ -8,7 +8,7 @@
     return;
   }
 
-  const endpoint = "https://script.google.com/macros/s/AKfycbxekoVRCVjANnu1VQKAldmxv3d6lLiq94ODWMrP48-JqxdFUeeEgDpOX9_U_E-p7MY/exec";
+  const endpoint = "https://script.google.com/macros/s/AKfycbxKcCFgfukQ3ckm4yBdvKf53NOKKzC4XmWgCYY2fpvEHTRH57uOrm2x2M5HRXYExMNJ/exec";
   const { decodeSnapshot, snapshotRequests } = window.whiteElephantSnapshot;
   let secret;
   let registrations = new Map();
