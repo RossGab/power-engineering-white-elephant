@@ -1,11 +1,14 @@
 ﻿"use strict";
 
 const session = window.eventSession;
-const demoMode = !session && new URLSearchParams(location.search).get("demo") === "1";
+const demo = !session && new URLSearchParams(location.search).get("demo");
+const demoPhones = demo === "14";
+const demoMode = demo === "1" || demoPhones;
 const cloudHost = session?.mode === "cloud-host";
 const cloudDisplay = session?.mode === "cloud-display";
 const connectedHost = cloudHost || session?.mode === "host";
-const storageKey = "power-engineering-white-elephant-v1" + (demoMode ? "-demo" : cloudHost || cloudDisplay ? "-cloud" : "");
+const storageKey = "power-engineering-white-elephant-v1" +
+  (demoPhones ? "-demo14" : demoMode ? "-demo" : cloudHost || cloudDisplay ? "-cloud" : "");
 const drawKey = storageKey + "-turn-draw";
 const drawDuration = 6500;
 const stealLimit = 3;
@@ -14,7 +17,8 @@ const titles = { dashboard: "Host controls", players: "Players", rules: "How to 
 
 function newGame() {
   const players = demoMode ? ["Alex", "Sam", "Jamie", "Taylor", "Casey", "Robin"] : [];
-  return { players, gifts: [], phase: "setup", round: 0, current: null, blocked: null };
+  if (demoPhones) players.push("Morgan", "Jordan", "Avery", "Riley", "Drew", "Quinn", "Cameron", "Reese");
+  return { players, gifts: [], phase: "setup", round: 0, current: null, blocked: null, mobileChoices: demoPhones };
 }
 
 function load() {
@@ -33,6 +37,7 @@ let draw = readDraw();
 let drawTimer;
 let hostUnlocked = false;
 let publishedDrawEndsAt;
+let demoPlayer;
 
 async function saveHostState(publishDraw) {
   if (cloudHost) return session.save(game, revision, publishDraw);
@@ -163,11 +168,20 @@ function start() {
   update("#board-note");
 }
 
-function chooseGift(index) {
-  if (game.phase !== "playing" || game.mobileChoices) return;
+function chooseGift(index, chosenBy) {
+  if (demoPhones && chosenBy !== undefined) game = load();
+  if (game.phase !== "playing" || (game.mobileChoices && (!demoPhones || game.players[game.current] !== chosenBy)) ||
+      game.reveal?.nextTurnAt > Date.now()) return;
   const gift = game.gifts[index];
-  if (!gift || index === game.blocked || gift.steals >= stealLimit) return;
+  if (!gift || index === game.blocked || gift.steals >= stealLimit || gift.owner === game.current) return;
   const previousOwner = gift.owner;
+  if (demoPhones) {
+    const now = Date.now();
+    game.reveal = {
+      actor: chosenBy, giftId: index + 1, action: previousOwner === null ? "pick" : "steal",
+      revealAt: now + 5500, nextTurnAt: now + 9000
+    };
+  }
   gift.owner = game.current;
   if (previousOwner !== null) {
     gift.steals++;
@@ -420,9 +434,12 @@ function render() {
     .filter(time => time > now).sort((a, b) => a - b)[0];
   if (nextTransition) drawTimer = window.setTimeout(render, nextTransition - now + 15);
   const route = location.hash.slice(1);
-  if (["join", "online", "preview"].includes(session?.mode)) {
-    document.body.classList.add("join-mode");
-    registration();
+  const showingDemoPhone = demoPhones && route === "phone";
+  const joining = ["join", "online", "preview"].includes(session?.mode);
+  document.body.classList.toggle("join-mode", joining || showingDemoPhone);
+  if (joining || showingDemoPhone) {
+    if (showingDemoPhone) renderDemoPhone();
+    else registration();
     return;
   }
   const showingDisplay = cloudDisplay || route === "display";
@@ -446,7 +463,73 @@ function render() {
     else link.removeAttribute("aria-current");
   });
   document.querySelector("#reset").hidden = game.players.length === 0;
+  const phoneLink = document.querySelector("#demo-phone-link");
+  if (phoneLink) phoneLink.hidden = !demoPhones;
   ({ dashboard, players: roster, rules })[page]();
+}
+
+function renderDemoPhone() {
+  document.title = "Demo player phone | Power Engineers";
+  const panel = element("section", undefined, "panel join-panel");
+  panel.append(element("p", "14-player simulation", "join-event"), element("h1", "Player phone"));
+  const select = element("select", undefined, "demo-player");
+  select.id = "demo-player";
+  const label = element("label", "Play as", "demo-player-label");
+  label.htmlFor = select.id;
+  for (const name of game.players) {
+    const option = element("option", name);
+    option.value = name;
+    select.append(option);
+  }
+  if (!game.players.includes(demoPlayer)) demoPlayer = game.players[0];
+  select.value = demoPlayer || "";
+  select.onchange = () => {
+    demoPlayer = select.value;
+    render();
+    document.querySelector("#demo-player")?.focus();
+  };
+  panel.append(label, select);
+  const current = game.players[game.current];
+  const revealing = game.reveal?.nextTurnAt > Date.now();
+  const yourTurn = game.phase === "playing" && !revealing && current === demoPlayer;
+  const active = turnDraw();
+  if (active && active.endsAt <= Date.now()) {
+    const position = game.players.indexOf(demoPlayer);
+    if (position >= 0) panel.append(element("p", "You’re #" + (position + 1) + " in the turn order.", "phone-position"));
+  }
+  const message = element("p", revealing ? "Choice locked in. Watch the big screen." :
+    game.phase === "finished" ? "The exchange is complete. Happy holidays!" :
+    yourTurn ? "You’re up! Choose a gift." :
+    current ? "Waiting for " + current + " to choose." : "Waiting for the host to start.", "phone-turn-message");
+  message.setAttribute("role", "status");
+  panel.append(message);
+  if (!revealing && current && !yourTurn && game.phase === "playing") {
+    const switchPlayer = element("button", "Switch to " + current, "outline");
+    switchPlayer.onclick = () => {
+      demoPlayer = current;
+      render();
+    };
+    panel.append(switchPlayer);
+  }
+  if (yourTurn) {
+    const grid = element("div", undefined, "phone-choice-grid");
+    game.gifts.forEach((gift, index) => {
+      if (index === game.blocked || gift.steals >= stealLimit || gift.owner === game.current) return;
+      const button = phoneChoiceButton({ id: index + 1, action: gift.owner === null ? "Pick" : "Steal", owner: game.players[gift.owner] });
+      button.onclick = () => chooseGift(index, demoPlayer);
+      grid.append(button);
+    });
+    panel.append(grid);
+  }
+  view.replaceChildren(panel);
+}
+
+function phoneChoiceButton(choice) {
+  const button = element("button", undefined, "outline phone-choice");
+  button.type = "button";
+  button.append(element("strong", (choice.action === "Steal" ? "Steal" : "Pick") + " gift " + choice.id));
+  if (choice.owner) button.append(element("small", "From " + choice.owner));
+  return button;
 }
 
 function unlockHost() {
@@ -544,10 +627,7 @@ function watchPhonePosition(panel, status, playerSession, signedOut) {
     if (!draw.yourTurn) return;
     const grid = element("div", undefined, "phone-choice-grid");
     for (const choice of draw.choices) {
-      const button = element("button", undefined, "outline phone-choice");
-      button.type = "button";
-      button.append(element("strong", (choice.action === "Steal" ? "Steal" : "Pick") + " gift " + choice.id));
-      if (choice.owner) button.append(element("small", "From " + choice.owner));
+      const button = phoneChoiceButton(choice);
       button.onclick = async () => {
         if (choosing) return;
         choosing = true;
@@ -784,7 +864,7 @@ window.addEventListener("hashchange", render);
 window.addEventListener("storage", event => {
   if (event.key === drawKey) {
     draw = readDraw();
-    if (location.hash === "#display" || location.hash === "#dashboard" || !location.hash) render();
+    if (location.hash === "#display" || location.hash === "#dashboard" || location.hash === "#phone" || !location.hash) render();
   } else if ((!session || cloudDisplay) && event.key === storageKey) {
     game = load();
     render();

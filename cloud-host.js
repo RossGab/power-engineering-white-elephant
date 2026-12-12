@@ -2,7 +2,7 @@
 
 (function () {
   if (window.eventSession || location.origin !== "https://rossgab.github.io" ||
-      new URLSearchParams(location.search).get("demo") === "1") return;
+      ["1", "14"].includes(new URLSearchParams(location.search).get("demo"))) return;
   if (location.hash === "#display") {
     window.eventSession = { mode: "cloud-display" };
     return;
