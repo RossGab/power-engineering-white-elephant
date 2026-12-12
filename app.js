@@ -442,7 +442,16 @@ function stealTransfer(from, to, giftId, revealAt) {
     effect.setAttribute("aria-hidden", "true");
     const count = recipient ? 8 : 4;
     for (let index = 0; index < count; index++) effect.append(element("span"));
-    face.append(effect);
+    if (recipient) {
+      face.append(effect);
+    } else {
+      const sadFace = element("div", undefined, "steal-sad-face");
+      sadFace.setAttribute("aria-hidden", "true");
+      sadFace.append(element("span", undefined, "sad-brow sad-brow-left"),
+        element("span", undefined, "sad-brow sad-brow-right"),
+        element("span", undefined, "sad-mouth"), effect);
+      face.append(sadFace);
+    }
     player.append(face, element("small", recipient ? "THE GIFT SNATCHER" : "THE EX-OWNER"),
       element("strong", name || "Previous player"),
       element("span", recipient ? "A Christmas miracle. For me." : "I had plans for that box.", "steal-quip"));
