@@ -12,6 +12,7 @@ const storageKey = "power-engineering-white-elephant-v1" +
   (demoPhones ? "-demo14" : demoMode ? "-demo" : cloudHost || cloudDisplay ? "-cloud" : "");
 const drawKey = storageKey + "-turn-draw";
 const avatarPrefix = storageKey + "-portrait:";
+const sadAvatarPrefix = storageKey + "-sad-portrait:";
 const drawDuration = 6500;
 const stealLimit = 3;
 const view = document.querySelector("#view");
@@ -213,11 +214,11 @@ function setText(id, value) {
   document.getElementById(id).textContent = value;
 }
 
-function playerPortrait(name, className) {
+function playerPortrait(name, className, prefix = avatarPrefix) {
   if (!name) return null;
   let source;
   try {
-    source = localStorage.getItem(avatarPrefix + name);
+    source = localStorage.getItem(prefix + name);
   } catch {
     return null;
   }
@@ -228,7 +229,7 @@ function playerPortrait(name, className) {
   return image;
 }
 
-async function assignPortrait(name, file) {
+async function assignPortrait(name, file, prefix) {
   if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
     throw new Error("Choose a PNG, JPEG, or WebP image.");
   }
@@ -242,16 +243,50 @@ async function assignPortrait(name, file) {
     canvas.height = Math.max(1, Math.round(portrait.height * scale));
     canvas.getContext("2d").drawImage(portrait, 0, 0, canvas.width, canvas.height);
     if (!game.players.includes(name)) return;
-    localStorage.setItem(avatarPrefix + name, canvas.toDataURL("image/webp", 0.88));
+    localStorage.setItem(prefix + name, canvas.toDataURL("image/webp", 0.88));
   } finally {
     portrait.close();
   }
 }
 
-function clearPortrait(name) {
+function clearPortrait(name, prefix) {
   try {
-    localStorage.removeItem(avatarPrefix + name);
+    localStorage.removeItem(prefix + name);
   } catch {}
+}
+
+function portraitControls(actions, name, notice, prefix, label, current) {
+  const file = element("input");
+  file.type = "file";
+  file.accept = "image/png,image/jpeg,image/webp";
+  file.hidden = true;
+  const assign = element("button", (current ? "Change " : "Assign ") + label, "outline");
+  assign.setAttribute("aria-label", assign.textContent + " for " + name);
+  assign.onclick = () => file.click();
+  file.onchange = async () => {
+    const image = file.files[0];
+    if (!image) return;
+    assign.disabled = true;
+    notice.textContent = "";
+    try {
+      await assignPortrait(name, image, prefix);
+      render();
+    } catch (error) {
+      notice.textContent = error.name === "QuotaExceededError" ? "This browser has run out of room for images." : error.message;
+      file.value = "";
+      assign.disabled = false;
+    }
+  };
+  actions.append(assign, file);
+  if (current) {
+    const clear = element("button", "Clear " + label, "outline");
+    clear.setAttribute("aria-label", clear.textContent + " for " + name);
+    clear.onclick = () => {
+      clearPortrait(name, prefix);
+      render();
+    };
+    actions.append(clear);
+  }
 }
 
 function dashboard() {
@@ -374,46 +409,22 @@ function roster() {
     const row = element("li");
     const identity = element("div", undefined, "roster-identity");
     const portrait = playerPortrait(name, "roster-portrait");
+    const sadPortrait = playerPortrait(name, "roster-portrait roster-sad-portrait", sadAvatarPrefix);
     if (portrait) identity.append(portrait);
+    if (sadPortrait) identity.append(sadPortrait);
     identity.append(element("span", (index + 1) + ". " + name));
     const actions = element("div", undefined, "roster-actions");
-    const file = element("input");
-    file.type = "file";
-    file.accept = "image/png,image/jpeg,image/webp";
-    file.hidden = true;
-    const assign = element("button", portrait ? "Change image" : "Assign image", "outline");
-    assign.setAttribute("aria-label", (portrait ? "Change image for " : "Assign image to ") + name);
-    assign.onclick = () => file.click();
-    file.onchange = async () => {
-      const image = file.files[0];
-      if (!image) return;
-      assign.disabled = true;
-      notice.textContent = "";
-      try {
-        await assignPortrait(name, image);
-        render();
-      } catch (error) {
-        notice.textContent = error.name === "QuotaExceededError" ? "This browser has run out of room for images." : error.message;
-        file.value = "";
-        assign.disabled = false;
-      }
-    };
-    actions.append(assign, file);
-    if (portrait) {
-      const clear = element("button", "Clear image", "outline");
-      clear.setAttribute("aria-label", "Clear image for " + name);
-      clear.onclick = () => {
-        clearPortrait(name);
-        render();
-      };
-      actions.append(clear);
-    }
+    portraitControls(actions, name, notice, avatarPrefix, "image", portrait);
+    portraitControls(actions, name, notice, sadAvatarPrefix, "sad image", sadPortrait);
     if (game.phase === "setup") {
       const remove = element("button", "Remove", "outline");
       remove.setAttribute("aria-label", "Remove " + name);
       remove.onclick = async () => {
         game.players.splice(index, 1);
-        if (await update("#player-name")) clearPortrait(name);
+        if (await update("#player-name")) {
+          clearPortrait(name, avatarPrefix);
+          clearPortrait(name, sadAvatarPrefix);
+        }
       };
       actions.append(remove);
     }
@@ -436,8 +447,11 @@ function stealTransfer(from, to, giftId, revealAt) {
   for (const [name, recipient] of [[from, false], [to, true]]) {
     const player = element("div", undefined, "steal-player " + (recipient ? "steal-winner" : "steal-loser"));
     const face = element("div", undefined, "steal-face");
-    const portrait = playerPortrait(name, "steal-portrait");
-    face.append(portrait || element("span", Array.from(name || "?")[0].toUpperCase(), "steal-initials"));
+    const portrait = playerPortrait(name, "steal-portrait") ||
+      element("span", Array.from(name || "?")[0].toUpperCase(), "steal-initials");
+    const sadPortrait = !recipient && playerPortrait(name, "steal-sad-portrait", sadAvatarPrefix);
+    if (sadPortrait) portrait.classList.add("steal-normal-frame");
+    face.append(portrait);
     const effect = element("div", undefined, recipient ? "steal-confetti" : "steal-tears");
     effect.setAttribute("aria-hidden", "true");
     const count = recipient ? 8 : 4;
@@ -447,9 +461,9 @@ function stealTransfer(from, to, giftId, revealAt) {
     } else {
       const sadFace = element("div", undefined, "steal-sad-face");
       sadFace.setAttribute("aria-hidden", "true");
-      sadFace.append(element("span", undefined, "sad-brow sad-brow-left"),
-        element("span", undefined, "sad-brow sad-brow-right"),
-        element("span", undefined, "sad-mouth"), effect);
+      if (sadPortrait) sadFace.append(sadPortrait);
+      else sadFace.append(element("span", undefined, "sad-brow sad-brow-left"),
+        element("span", undefined, "sad-brow sad-brow-right"), element("span", undefined, "sad-mouth"), effect);
       face.append(sadFace);
     }
     player.append(face, element("small", recipient ? "THE GIFT SNATCHER" : "THE EX-OWNER"),
@@ -1060,7 +1074,8 @@ document.querySelector("#reset").onclick = () => {
 };
 window.addEventListener("hashchange", render);
 window.addEventListener("storage", event => {
-  if (event.key?.startsWith(avatarPrefix) && (cloudDisplay || location.hash === "#display" || location.hash === "#players")) {
+  if ((event.key?.startsWith(avatarPrefix) || event.key?.startsWith(sadAvatarPrefix)) &&
+      (cloudDisplay || location.hash === "#display" || location.hash === "#players")) {
     render();
   } else if (event.key === drawKey) {
     draw = readDraw();
