@@ -85,6 +85,7 @@ nav a[hidden]{display:none}
 .demo-player-label{display:block;text-align:left;font-weight:700;margin-top:12px}
 .demo-player{width:100%;padding:10px;min-height:44px;margin:5px 0 12px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--white);font:inherit}
 .join-panel .phone-turn-message + .outline{margin-top:10px}
+.rehearsal-link{display:inline-block;margin-top:8px}
 .screen-gift-reveal .screen-heading h1{font-size:clamp(44px,8vw,120px)}
 .reveal-gift{display:grid;place-items:center;width:clamp(112px,25vmin,238px);aspect-ratio:1;position:relative;border:7px solid #fff;border-radius:12px 26px 12px 26px;background:linear-gradient(90deg,#aa242f 40%,#ecc76b 40% 60%,#aa242f 60%);color:#183e2c;font:800 clamp(62px,13vmin,125px)/1 'Fraunces',Georgia,serif;paint-order:stroke fill;-webkit-text-stroke:5px #fff;box-shadow:0 6px 0 #4e43262b}
 .reveal-suspense{animation:reveal-wobble 950ms ease-in-out infinite alternate}

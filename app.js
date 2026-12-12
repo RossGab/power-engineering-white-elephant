@@ -6,6 +6,7 @@ const demoPhones = demo === "14";
 const demoMode = demo === "1" || demoPhones;
 const cloudHost = session?.mode === "cloud-host";
 const cloudDisplay = session?.mode === "cloud-display";
+const liveRehearsal = session?.mode === "online" && new URLSearchParams(location.search).get("rehearsal") === "1";
 const connectedHost = cloudHost || session?.mode === "host";
 const storageKey = "power-engineering-white-elephant-v1" +
   (demoPhones ? "-demo14" : demoMode ? "-demo" : cloudHost || cloudDisplay ? "-cloud" : "");
@@ -618,6 +619,9 @@ function watchPhonePosition(panel, status, playerSession, signedOut) {
     const turn = [draw.phase, draw.revealing, draw.revision, draw.yourTurn].join(":");
     if (!draw.phase || turn === lastTurn) return;
     lastTurn = turn;
+    if (liveRehearsal) {
+      document.title = (draw.yourTurn ? "Your turn · " : "") + playerSession.name + " | White Elephant";
+    }
     const message = element("p", draw.revealing ? "Choice locked in. Watch the big screen." :
       draw.phase === "finished" ? "The exchange is complete. Happy holidays!" :
       draw.yourTurn ? "You’re up! Choose a gift." :
@@ -718,6 +722,13 @@ function registration() {
     element("h2", "Join White Elephant")
   );
   if (preview) panel.append(element("p", "Phone preview. Use a sample email."));
+  if (liveRehearsal) {
+    const another = element("a", "Open another player tab", "outline rehearsal-link");
+    another.href = location.href;
+    another.target = "_blank";
+    another.rel = "noopener";
+    panel.append(element("p", "Live rehearsal. These players are added to the event roster."), another);
+  }
   panel.append(form, status, art);
   view.replaceChildren(panel);
   const accessMessage = !preview && (phoneAccessMessage() || (!restored && session.connectionError));
@@ -786,6 +797,7 @@ function registration() {
       ? "Preview complete. A live registration would appear on the host roster."
       : "You’re on the roster, " + name + ". Watch the presentation screen for your turn.";
     if (positionToken && session.mode === "online") {
+      if (liveRehearsal) document.title = name + " | White Elephant";
       const playerSession = { endpoint: session.endpoint, token: positionToken, name, lastDrawId: restoredDrawId };
       savePhoneSession(playerSession);
       status.textContent = "You’re on the roster, " + name + ". Keep this page open for your turn number.";
