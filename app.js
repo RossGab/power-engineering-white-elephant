@@ -535,6 +535,36 @@ function rules() {
   view.append(panel);
 }
 
+function drawSlotMachine({ order, endsAt }) {
+  const machine = element("div", undefined, "draw-machine");
+  machine.setAttribute("aria-hidden", "true");
+  machine.style.setProperty("--draw-duration", drawDuration + "ms");
+  machine.style.setProperty("--draw-delay", Math.min(0, endsAt - Date.now() - drawDuration) + "ms");
+
+  const cards = order.map(name => {
+    const card = element("div", undefined, "draw-card");
+    const portrait = playerPortrait(name, "draw-portrait");
+    card.append(portrait || element("span", Array.from(name)[0], "draw-initial"),
+      element("span", name, "draw-name"));
+    return card;
+  });
+
+  // Each reel shows every player and the center reel lands on the first pick.
+  [-1, 0, 1].forEach((offset, index) => {
+    const reel = element("div", undefined, "draw-reel");
+    const track = element("div", undefined, "draw-track");
+    const start = (offset + order.length) % order.length;
+    const steps = order.length * (index === 1 ? 3 : 2);
+    track.style.setProperty("--draw-travel", -(steps / (steps + 1) * 100) + "%");
+    for (let step = 0; step <= steps; step++) {
+      track.append(cards[(start + step) % cards.length].cloneNode(true));
+    }
+    reel.append(track);
+    machine.append(reel);
+  });
+  return machine;
+}
+
 function screenDisplay() {
   const { phase, players, gifts, current, blocked } = game;
   const board = element("section", undefined, "screen-board");
@@ -569,11 +599,7 @@ function screenDisplay() {
   } else if (active) {
     if (active.endsAt > Date.now()) {
       board.classList.add("screen-draw");
-      const wheel = element("div", undefined, "draw-wheel");
-      wheel.setAttribute("aria-hidden", "true");
-      wheel.style.setProperty("--draw-delay", Math.min(0, active.endsAt - Date.now() - drawDuration) + "ms");
-      wheel.append(element("span"));
-      heading.append(element("h1", "Drawing the turn order"), wheel);
+      heading.append(element("h1", "Drawing the turn order"), drawSlotMachine(active));
     } else {
       heading.append(element("p", "FIRST TO PICK", "screen-status"));
       appendScreenPortrait(heading, players[0]);
