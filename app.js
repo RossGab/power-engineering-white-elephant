@@ -441,7 +441,7 @@ function appendScreenPortrait(heading, name) {
   if (portrait) heading.append(portrait);
 }
 
-function addFinalePortraits(board, heading, players) {
+function addScreenPortraitRows(board, heading, players) {
   const portraits = players.flatMap(name => {
     const portrait = playerPortrait(name, "finale-portrait");
     if (!portrait) return [];
@@ -590,8 +590,8 @@ function screenDisplay() {
       element("h1", finished ? "Exchange complete" : "Power Engineers"),
       element("p", finished ? "Everyone has a gift. Happy holidays!" : "Waiting for the host to start White Elephant.", "screen-action")
     );
-    if (finished) addFinalePortraits(board, heading, players);
-    else board.append(element("p", "December 19–20, 2026 · Akasya Villa", "screen-progress"));
+    if (!finished) board.append(element("p", "December 19–20, 2026 · Akasya Villa", "screen-progress"));
+    addScreenPortraitRows(board, heading, players);
   }
   view.append(board);
 }
