@@ -43,26 +43,26 @@ let publishedDrawEndsAt;
 let demoPlayer;
 let portraitLayout;
 
-async function saveHostState(publishDraw) {
-  if (cloudHost) return session.save(game, revision, publishDraw);
+async function saveHostState({ publishDraw, reset }) {
+  if (cloudHost) return session.save(game, revision, { publishDraw, reset });
   const response = await fetch("/api/game", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ game, revision, publishDraw })
+    body: JSON.stringify({ game, revision, publishDraw, reset })
   });
   const state = await response.json();
   if (!response.ok && response.status !== 409) throw new Error(state.error);
   return { state, conflict: response.status === 409 };
 }
 
-async function update(focus, publishDraw = false) {
+async function update(focus, { publishDraw = false, reset = false } = {}) {
   if (connectedHost) {
     saving = true;
     let saved = false;
     view.inert = true;
     document.querySelector("#reset").disabled = true;
     try {
-      const { state, conflict } = await saveHostState(publishDraw);
+      const { state, conflict } = await saveHostState({ publishDraw, reset });
       acceptGame(state);
       if (publishDraw) publishedDrawEndsAt = state.drawEndsAt;
       saved = !conflict;
@@ -117,7 +117,7 @@ async function drawTurnOrder() {
   if (saving || game.phase !== "setup" || game.players.length < 2 || turnDraw()?.endsAt > Date.now()) return;
   const order = shuffled(game.players);
   game.players = order;
-  if (!await update(undefined, true)) return;
+  if (!await update(undefined, { publishDraw: true })) return;
   draw = { order: [...order], endsAt: publishedDrawEndsAt || Date.now() + drawDuration };
   try {
     localStorage.setItem(drawKey, JSON.stringify(draw));
@@ -933,6 +933,10 @@ function watchPhonePosition(panel, status, playerSession, signedOut) {
         } else if (!draw.drawId && (!draw.phase || draw.phase === "setup")) {
           status.classList.remove("phone-position");
           status.textContent = "Keep this page open. Your turn number will appear after the spin.";
+          if (playerSession.lastDrawId) {
+            delete playerSession.lastDrawId;
+            savePhoneSession(playerSession);
+          }
         }
         showTurn(draw);
       }
@@ -1134,7 +1138,7 @@ document.querySelector("#reset").onclick = () => {
   if (!window.confirm("Reset turns and gifts? All registered players will stay on the roster.")) return;
   const { players, mobileChoices, nameOnly } = game;
   game = { ...newGame(), players: [...players], mobileChoices, nameOnly };
-  update().then(saved => {
+  update(undefined, { reset: true }).then(saved => {
     if (!saved) return;
     draw = null;
     try { localStorage.removeItem(drawKey); } catch {}
