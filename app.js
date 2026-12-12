@@ -11,6 +11,7 @@ const connectedHost = cloudHost || session?.mode === "host";
 const storageKey = "power-engineering-white-elephant-v1" +
   (demoPhones ? "-demo14" : demoMode ? "-demo" : cloudHost || cloudDisplay ? "-cloud" : "");
 const drawKey = storageKey + "-turn-draw";
+const avatarPrefix = storageKey + "-portrait:";
 const drawDuration = 6500;
 const stealLimit = 3;
 const view = document.querySelector("#view");
@@ -212,6 +213,47 @@ function setText(id, value) {
   document.getElementById(id).textContent = value;
 }
 
+function playerPortrait(name, className) {
+  if (!name) return null;
+  let source;
+  try {
+    source = localStorage.getItem(avatarPrefix + name);
+  } catch {
+    return null;
+  }
+  if (!/^data:image\/(webp|png);base64,/.test(source || "")) return null;
+  const image = element("img", undefined, className);
+  image.src = source;
+  image.alt = "";
+  return image;
+}
+
+async function assignPortrait(name, file) {
+  if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
+    throw new Error("Choose a PNG, JPEG, or WebP image.");
+  }
+  const portrait = await createImageBitmap(file).catch(() => {
+    throw new Error("That image could not be opened.");
+  });
+  try {
+    const canvas = document.createElement("canvas");
+    const scale = Math.min(1, 320 / Math.max(portrait.width, portrait.height));
+    canvas.width = Math.max(1, Math.round(portrait.width * scale));
+    canvas.height = Math.max(1, Math.round(portrait.height * scale));
+    canvas.getContext("2d").drawImage(portrait, 0, 0, canvas.width, canvas.height);
+    if (!game.players.includes(name)) return;
+    localStorage.setItem(avatarPrefix + name, canvas.toDataURL("image/webp", 0.88));
+  } finally {
+    portrait.close();
+  }
+}
+
+function clearPortrait(name) {
+  try {
+    localStorage.removeItem(avatarPrefix + name);
+  } catch {}
+}
+
 function dashboard() {
   view.append(document.querySelector("#dashboard-template").content.cloneNode(true));
   const { phase, players, gifts, current, blocked } = game;
@@ -325,24 +367,83 @@ function roster() {
     };
     panel.append(form);
   }
+  const notice = element("p");
+  notice.setAttribute("role", "status");
   const list = element("ol", undefined, "roster");
   game.players.forEach((name, index) => {
     const row = element("li");
-    row.append(element("span", (index + 1) + ". " + name));
+    const identity = element("div", undefined, "roster-identity");
+    const portrait = playerPortrait(name, "roster-portrait");
+    if (portrait) identity.append(portrait);
+    identity.append(element("span", (index + 1) + ". " + name));
+    const actions = element("div", undefined, "roster-actions");
+    const file = element("input");
+    file.type = "file";
+    file.accept = "image/png,image/jpeg,image/webp";
+    file.hidden = true;
+    const assign = element("button", portrait ? "Change image" : "Assign image", "outline");
+    assign.setAttribute("aria-label", (portrait ? "Change image for " : "Assign image to ") + name);
+    assign.onclick = () => file.click();
+    file.onchange = async () => {
+      const image = file.files[0];
+      if (!image) return;
+      assign.disabled = true;
+      notice.textContent = "";
+      try {
+        await assignPortrait(name, image);
+        render();
+      } catch (error) {
+        notice.textContent = error.name === "QuotaExceededError" ? "This browser has run out of room for images." : error.message;
+        file.value = "";
+        assign.disabled = false;
+      }
+    };
+    actions.append(assign, file);
+    if (portrait) {
+      const clear = element("button", "Clear image", "outline");
+      clear.setAttribute("aria-label", "Clear image for " + name);
+      clear.onclick = () => {
+        clearPortrait(name);
+        render();
+      };
+      actions.append(clear);
+    }
     if (game.phase === "setup") {
       const remove = element("button", "Remove", "outline");
       remove.setAttribute("aria-label", "Remove " + name);
-      remove.onclick = () => {
+      remove.onclick = async () => {
         game.players.splice(index, 1);
-        update("#player-name");
+        if (await update("#player-name")) clearPortrait(name);
       };
-      row.append(remove);
+      actions.append(remove);
     }
+    row.append(identity, actions);
     list.append(row);
   });
   if (!game.players.length) list.append(element("li", "No players added yet."));
-  panel.append(list);
+  panel.append(notice, list);
   view.append(panel);
+}
+
+function appendScreenPortrait(heading, name) {
+  const portrait = playerPortrait(name, "screen-portrait");
+  if (portrait) heading.append(portrait);
+}
+
+function stealTransfer(from, to, giftId, revealAt) {
+  const transfer = element("div", undefined, "steal-transfer");
+  for (const [name, caption] of [[from, "FROM"], [to, "TO"]]) {
+    const player = element("div", undefined, "steal-player");
+    const portrait = playerPortrait(name, "steal-portrait");
+    player.append(portrait || element("span", Array.from(name || "?")[0].toUpperCase(), "steal-initials"),
+      element("small", caption), element("strong", name || "Previous player"));
+    transfer.append(player);
+  }
+  const gift = element("div", String(giftId), "reveal-gift steal-gift");
+  gift.setAttribute("aria-hidden", "true");
+  gift.style.setProperty("--steal-delay", -Math.min(1350, Math.max(0, Date.now() - revealAt)) + "ms");
+  transfer.append(gift);
+  return transfer;
 }
 
 function rules() {
@@ -378,14 +479,19 @@ function screenDisplay() {
   if (reveal?.nextTurnAt > Date.now()) {
     const suspense = Date.now() < reveal.revealAt;
     board.classList.add("screen-gift-reveal");
-    heading.append(
-      element("p", suspense ? "CHOICE LOCKED IN" : reveal.action === "steal" ? "GIFT STOLEN" : "GIFT PICKED", "screen-status"),
-      element("h1", reveal.actor)
-    );
-    const gift = element("div", suspense ? "?" : String(reveal.giftId), "reveal-gift" + (suspense ? " reveal-suspense" : ""));
-    gift.setAttribute("aria-hidden", "true");
-    heading.append(gift, element("p", suspense ? "The choice will be revealed in a moment…" :
-      (reveal.action === "steal" ? "Stole gift " : "Picked gift ") + reveal.giftId, "screen-action"));
+    if (!suspense && reveal.action === "steal") {
+      heading.append(element("h1", "Gift stolen"),
+        stealTransfer(players[current], reveal.actor, reveal.giftId, reveal.revealAt),
+        element("p", reveal.actor + " stole gift " + reveal.giftId, "screen-action"));
+    } else {
+      heading.append(element("p", suspense ? "CHOICE LOCKED IN" : "GIFT PICKED", "screen-status"));
+      appendScreenPortrait(heading, reveal.actor);
+      heading.append(element("h1", reveal.actor));
+      const gift = element("div", suspense ? "?" : String(reveal.giftId), "reveal-gift" + (suspense ? " reveal-suspense" : ""));
+      gift.setAttribute("aria-hidden", "true");
+      heading.append(gift, element("p", suspense ? "The choice will be revealed in a moment…" :
+        "Picked gift " + reveal.giftId, "screen-action"));
+    }
   } else if (active) {
     if (active.endsAt > Date.now()) {
       board.classList.add("screen-draw");
@@ -395,7 +501,9 @@ function screenDisplay() {
       wheel.append(element("span"));
       heading.append(element("h1", "Drawing the turn order"), wheel);
     } else {
-      heading.append(element("p", "FIRST TO PICK", "screen-status"), element("h1", players[0]));
+      heading.append(element("p", "FIRST TO PICK", "screen-status"));
+      appendScreenPortrait(heading, players[0]);
+      heading.append(element("h1", players[0]));
       const order = element("ol", undefined, "screen-order");
       order.setAttribute("aria-label", "Turn order");
       players.forEach(name => order.append(element("li", name)));
@@ -407,8 +515,9 @@ function screenDisplay() {
       gift.steals < stealLimit && index !== blocked ? [index + 1] : []);
     const action = game.mobileChoices ? "Choose your gift on your phone." :
       available.length ? "Pick an unclaimed gift or steal an available gift." : "Pick a wrapped gift. Keep it wrapped.";
+    heading.append(element("p", blocked === null ? "UP NOW" : "YOUR GIFT WAS STOLEN · PICK AGAIN", "screen-status"));
+    appendScreenPortrait(heading, players[current]);
     heading.append(
-      element("p", blocked === null ? "UP NOW" : "YOUR GIFT WAS STOLEN · PICK AGAIN", "screen-status"),
       element("h1", players[current]),
       element("p", action, "screen-action")
     );
@@ -933,7 +1042,9 @@ document.querySelector("#reset").onclick = () => {
 };
 window.addEventListener("hashchange", render);
 window.addEventListener("storage", event => {
-  if (event.key === drawKey) {
+  if (event.key?.startsWith(avatarPrefix) && (cloudDisplay || location.hash === "#display" || location.hash === "#players")) {
+    render();
+  } else if (event.key === drawKey) {
     draw = readDraw();
     if (location.hash === "#display" || location.hash === "#dashboard" || location.hash === "#phone" || !location.hash) render();
   } else if ((!session || cloudDisplay) && event.key === storageKey) {
