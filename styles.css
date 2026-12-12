@@ -103,7 +103,8 @@ nav a[hidden]{display:none}
 .roster-portrait,.screen-portrait,.steal-portrait{object-fit:contain;aspect-ratio:1}
 .roster-portrait{width:44px;flex:none}
 .roster-sad-portrait{border:2px solid #f1b4ac;border-radius:8px}
-.screen-portrait{width:clamp(65px,20vmin,185px);filter:drop-shadow(0 4px 3px #4e43262b)}
+.screen-portrait{width:clamp(65px,20vmin,185px);filter:drop-shadow(0 4px 3px #4e43262b);transform-origin:50% 75%;animation:portrait-sway 1400ms ease-in-out infinite alternate}
+@keyframes portrait-sway{from{transform:rotate(-7deg)}to{transform:rotate(7deg)}}
 .screen-gift-reveal .screen-portrait{width:clamp(60px,14vmin,135px)}
 .steal-transfer{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(28px,12vw,180px);width:min(82vw,820px);margin:12px auto}
 .steal-player{display:grid;justify-items:center;align-content:start;gap:4px;background:#fff4d6;border:4px solid #fff;border-radius:10px 22px;padding:10px;overflow-wrap:anywhere}
@@ -151,6 +152,7 @@ nav a[hidden]{display:none}
 @keyframes steal-pop{0%{opacity:0;transform:translateX(-50%) rotate(-15deg) scale(.25)}30%,72%{opacity:1;transform:translateX(-50%) rotate(-10deg) scale(1.1)}100%{opacity:0;transform:translate(-50%,-25%) rotate(4deg) scale(.9)}}
 @media(max-width:560px){.roster li{flex-wrap:wrap}.roster-actions{justify-content:flex-start}}
 @media(prefers-reduced-motion:reduce){
+  .screen-portrait{animation:none}
   .steal-gift{animation:none;transform:translateX(-50%)}
   .steal-yoink{animation:none;transform:translateX(-50%) rotate(-8deg)}
   .steal-winner .steal-face,.steal-sad-face,.steal-tears span{animation:none}
