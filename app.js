@@ -432,16 +432,25 @@ function appendScreenPortrait(heading, name) {
 
 function stealTransfer(from, to, giftId, revealAt) {
   const transfer = element("div", undefined, "steal-transfer");
-  for (const [name, caption] of [[from, "FROM"], [to, "TO"]]) {
-    const player = element("div", undefined, "steal-player");
+  transfer.style.setProperty("--steal-delay", -Math.min(3000, Math.max(0, Date.now() - revealAt)) + "ms");
+  for (const [name, recipient] of [[from, false], [to, true]]) {
+    const player = element("div", undefined, "steal-player " + (recipient ? "steal-winner" : "steal-loser"));
+    const face = element("div", undefined, "steal-face");
     const portrait = playerPortrait(name, "steal-portrait");
-    player.append(portrait || element("span", Array.from(name || "?")[0].toUpperCase(), "steal-initials"),
-      element("small", caption), element("strong", name || "Previous player"));
+    face.append(portrait || element("span", Array.from(name || "?")[0].toUpperCase(), "steal-initials"));
+    const effect = element("div", undefined, recipient ? "steal-confetti" : "steal-tears");
+    effect.setAttribute("aria-hidden", "true");
+    const count = recipient ? 8 : 4;
+    for (let index = 0; index < count; index++) effect.append(element("span"));
+    face.append(effect);
+    player.append(face, element("small", recipient ? "THE GIFT SNATCHER" : "THE EX-OWNER"),
+      element("strong", name || "Previous player"),
+      element("span", recipient ? "A Christmas miracle. For me." : "I had plans for that box.", "steal-quip"));
     transfer.append(player);
   }
-  const gift = element("div", String(giftId), "reveal-gift steal-gift");
+  const gift = element("div", undefined, "reveal-gift steal-gift");
   gift.setAttribute("aria-hidden", "true");
-  gift.style.setProperty("--steal-delay", -Math.min(1350, Math.max(0, Date.now() - revealAt)) + "ms");
+  gift.append(element("span", String(giftId)), element("span", "YOINK!", "steal-yoink"));
   transfer.append(gift);
   return transfer;
 }

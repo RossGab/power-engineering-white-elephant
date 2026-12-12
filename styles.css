@@ -108,13 +108,40 @@ nav a[hidden]{display:none}
 .steal-player{display:grid;justify-items:center;align-content:start;gap:4px;background:#fff4d6;border:4px solid #fff;border-radius:10px 22px;padding:10px;overflow-wrap:anywhere}
 .steal-player small{font-weight:800;letter-spacing:.1em;color:#aa242f}
 .steal-player strong{font-size:clamp(15px,2.4vw,32px)}
+.steal-quip{color:#5c4b40;font-size:clamp(11px,1.45vw,20px);font-weight:700}
 .steal-portrait,.steal-initials{width:clamp(48px,15vmin,145px)}
 .steal-initials{display:grid;place-items:center;aspect-ratio:1;border:4px solid #fff;border-radius:50%;background:#d6e7b7;font:800 clamp(23px,6vmin,56px) 'Fraunces',Georgia,serif}
+.steal-face{position:relative;line-height:0}
+.steal-tears,.steal-confetti{position:absolute;inset:0;pointer-events:none}
+.steal-tears span{position:absolute;top:52%;left:17%;width:clamp(8px,1.1vmin,15px);aspect-ratio:1;border:2px solid #fff;border-radius:70% 15% 70% 70%;background:#519ae1;animation:steal-cry 850ms ease-in calc(var(--steal-delay,0ms) + var(--tear-stagger,160ms)) infinite both}
+.steal-tears span:nth-child(even){left:auto;right:17%;--tear-stagger:245ms}
+.steal-tears span:nth-child(3){--tear-stagger:500ms}
+.steal-tears span:nth-child(4){--tear-stagger:585ms}
+.steal-confetti span{position:absolute;top:50%;left:50%;width:clamp(5px,1vmin,12px);height:clamp(8px,1.7vmin,19px);border-radius:2px;background:var(--paper,#e8aa3a);animation:steal-burst 1100ms cubic-bezier(.11,.58,.39,1) calc(var(--steal-delay,0ms) + 920ms) both}
+.steal-confetti span:nth-child(1){--x:-65%;--y:-50%;--tilt:-150deg}
+.steal-confetti span:nth-child(2){--x:-45%;--y:-68%;--tilt:120deg;--paper:#c73549}
+.steal-confetti span:nth-child(3){--x:-12%;--y:-79%;--tilt:210deg;--paper:#2f7247}
+.steal-confetti span:nth-child(4){--x:28%;--y:-73%;--tilt:-100deg;--paper:#ed8ca0}
+.steal-confetti span:nth-child(5){--x:56%;--y:-62%;--tilt:180deg}
+.steal-confetti span:nth-child(6){--x:75%;--y:-30%;--tilt:270deg;--paper:#c73549}
+.steal-confetti span:nth-child(7){--x:-75%;--y:-7%;--tilt:192deg;--paper:#2f7247}
+.steal-confetti span:nth-child(8){--x:66%;--y:12%;--tilt:-170deg;--paper:#ed8ca0}
+.steal-winner .steal-face{animation:steal-cheer 580ms ease-out calc(var(--steal-delay,0ms) + 975ms) both}
 .steal-gift{--steal-distance:clamp(48px,18vw,240px);position:absolute;top:12%;left:50%;z-index:1;width:clamp(48px,11vmin,114px);border-width:4px;font-size:clamp(29px,7vmin,72px);animation:steal-fly 1350ms ease-in-out var(--steal-delay,0ms) both}
+.steal-yoink{position:absolute;top:-50%;left:50%;padding:.24em .5em;border:3px solid #fff;border-radius:6px 15px;background:#f5cd61;color:#7a1820;font-size:clamp(13px,3.2vw,36px);letter-spacing:-.035em;-webkit-text-stroke:0;white-space:nowrap;animation:steal-pop 850ms ease-out calc(var(--steal-delay,0ms) + 235ms) both}
 @keyframes steal-fly{
   from{transform:translateX(calc(-50% - var(--steal-distance))) rotate(-17deg) scale(.65)}
   48%{transform:translate(-50%,-72%) rotate(12deg) scale(1.18)}
   to{transform:translateX(calc(-50% + var(--steal-distance))) rotate(4deg) scale(.85)}
 }
+@keyframes steal-cry{from{opacity:0;transform:translateY(-3px) rotate(-25deg) scale(.45)}25%{opacity:1}to{opacity:0;transform:translateY(clamp(20px,5vmin,48px)) rotate(-25deg) scale(1.15)}}
+@keyframes steal-burst{0%{opacity:0;transform:scale(.3)}22%{opacity:1}90%{opacity:1}100%{opacity:0;top:calc(50% + var(--y));left:calc(50% + var(--x));transform:rotate(var(--tilt))}}
+@keyframes steal-cheer{0%,100%{transform:none}42%{transform:translateY(-12%) rotate(6deg) scale(1.12)}}
+@keyframes steal-pop{0%{opacity:0;transform:translateX(-50%) rotate(-15deg) scale(.25)}30%,72%{opacity:1;transform:translateX(-50%) rotate(-10deg) scale(1.1)}100%{opacity:0;transform:translate(-50%,-25%) rotate(4deg) scale(.9)}}
 @media(max-width:560px){.roster li{flex-wrap:wrap}.roster-actions{justify-content:flex-start}}
-@media(prefers-reduced-motion:reduce){.steal-gift{animation:none;transform:translateX(-50%)}}
+@media(prefers-reduced-motion:reduce){
+  .steal-gift{animation:none;transform:translateX(-50%)}
+  .steal-yoink{animation:none;transform:translateX(-50%) rotate(-8deg)}
+  .steal-winner .steal-face,.steal-tears span{animation:none}
+  .steal-confetti,.steal-tears span:nth-child(n+3){display:none}
+}
