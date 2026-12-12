@@ -41,6 +41,7 @@ let drawTimer;
 let hostUnlocked = false;
 let publishedDrawEndsAt;
 let demoPlayer;
+let portraitLayout;
 
 async function saveHostState(publishDraw) {
   if (cloudHost) return session.save(game, revision, publishDraw);
@@ -103,13 +104,18 @@ function turnDraw() {
   return draw;
 }
 
-async function drawTurnOrder() {
-  if (saving || game.phase !== "setup" || game.players.length < 2 || turnDraw()?.endsAt > Date.now()) return;
-  const order = [...game.players];
+function shuffled(items) {
+  const order = [...items];
   for (let index = order.length - 1; index > 0; index--) {
     const other = Math.floor(Math.random() * (index + 1));
     [order[index], order[other]] = [order[other], order[index]];
   }
+  return order;
+}
+
+async function drawTurnOrder() {
+  if (saving || game.phase !== "setup" || game.players.length < 2 || turnDraw()?.endsAt > Date.now()) return;
+  const order = shuffled(game.players);
   game.players = order;
   if (!await update(undefined, true)) return;
   draw = { order: [...order], endsAt: publishedDrawEndsAt || Date.now() + drawDuration };
@@ -442,13 +448,22 @@ function appendScreenPortrait(heading, name) {
 }
 
 function addScreenPortraitRows(board, heading, players) {
-  const portraits = players.flatMap(name => {
+  const portraitsByName = new Map(players.flatMap(name => {
     const portrait = playerPortrait(name, "finale-portrait");
     if (!portrait) return [];
     portrait.alt = name;
-    return [portrait];
-  });
-  if (!portraits.length) return;
+    return [[name, portrait]];
+  }));
+  if (!portraitsByName.size) {
+    portraitLayout = null;
+    return;
+  }
+  const names = [...portraitsByName.keys()].sort();
+  const signature = JSON.stringify([game.phase, names]);
+  if (portraitLayout?.signature !== signature) {
+    portraitLayout = { signature, order: shuffled(names) };
+  }
+  const portraits = portraitLayout.order.map(name => portraitsByName.get(name));
 
   board.classList.add("screen-finale");
   const midway = Math.ceil(portraits.length / 2);
