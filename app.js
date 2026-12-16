@@ -609,6 +609,7 @@ function giftReminder() {
   const { board, heading } = presentationBoard();
   board.classList.add("gift-reminder");
   heading.append(element("h1", "White Elephant Gift Reminders"),
+    element("p", "December 19–20, 2026 · Akasya Villa", "screen-progress"),
     element("p", "Bring one wrapped gift. Something useful sa bahay!", "screen-action"),
     element("p", "Bawal: sandok, picture frame, tabo", "screen-progress"));
   board.append(element("p", "Power Engineers · Christmas Get Together", "screen-brand"), heading);
@@ -1027,7 +1028,8 @@ function registration() {
   panel.append(
     element("p", "Christmas Get Together", "join-event"),
     element("h1", "Power Engineers"),
-    element("h2", "Join White Elephant")
+    element("h2", "Join White Elephant"),
+    element("p", "December 19–20, 2026 · Akasya Villa")
   );
   if (preview) panel.append(element("p", "Phone preview. Use a sample email."));
   if (liveRehearsal) {
