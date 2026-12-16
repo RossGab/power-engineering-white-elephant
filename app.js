@@ -473,9 +473,9 @@ function appendScreenPortrait(heading, name) {
   if (portrait) heading.append(portrait);
 }
 
-function addScreenPortraitRows(board, heading, players) {
+function addScreenPortraitRows(board, heading, players, loadPortrait = playerPortrait) {
   const portraitsByName = new Map(players.flatMap(name => {
-    const portrait = playerPortrait(name, "finale-portrait");
+    const portrait = loadPortrait(name, "finale-portrait");
     if (!portrait) return [];
     portrait.alt = name;
     return [[name, portrait]];
@@ -610,9 +610,16 @@ function giftReminder() {
   board.classList.add("gift-reminder");
   heading.append(element("h1", "White Elephant Gift Reminders"),
     element("p", "December 19–20, 2026 · Akasya Villa", "screen-progress"),
-    element("p", "Bring one wrapped gift. Something useful sa bahay!", "screen-action"),
-    element("p", "Bawal: sandok, picture frame, tabo", "screen-progress"));
+    element("p", "Something useful sa bahay", "screen-action"),
+    element("p", "Mga bawal: picture frame, walis tambo, arinola, sandok, at mga bagay na ayaw ninyong matanggap 💕", "screen-progress"));
   board.append(element("p", "Power Engineers · Christmas Get Together", "screen-brand"), heading);
+  const names = ["Allan", "Angela", "angelo", "Ayel", "benj", "Jasmile", "JC",
+    "jics", "larz", "mela", "pola", "riyo", "Ross", "trisha"];
+  addScreenPortraitRows(board, heading, names, (name, className) => {
+    const portrait = element("img", undefined, className);
+    portrait.src = "portraits/" + name + ".png";
+    return portrait;
+  });
   view.replaceChildren(board);
 }
 
