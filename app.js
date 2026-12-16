@@ -620,7 +620,12 @@ function giftReminder() {
     portrait.src = "portraits/" + name + ".png";
     return portrait;
   });
+  board.append(joinBrowserNote());
   view.replaceChildren(board);
+}
+
+function joinBrowserNote() {
+  return element("p", "Open this link in Safari or Chrome. If you’re in Messenger, use its menu to open the link in your browser.", "screen-progress");
 }
 
 function screenDisplay() {
@@ -1047,6 +1052,7 @@ function registration() {
     panel.append(element("p", "Live rehearsal. These players are added to the event roster."), another);
   }
   panel.append(form, status, art);
+  if (session.mode === "online") panel.append(joinBrowserNote());
   view.replaceChildren(panel);
   const accessMessage = !preview && (phoneAccessMessage() || (!restored && session.connectionError));
   if (accessMessage) {
