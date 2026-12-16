@@ -8,7 +8,7 @@
     return;
   }
 
-  const endpoint = "https://script.google.com/macros/s/AKfycbxKcCFgfukQ3ckm4yBdvKf53NOKKzC4XmWgCYY2fpvEHTRH57uOrm2x2M5HRXYExMNJ/exec";
+  const endpoint = "https://script.google.com/macros/s/AKfycbwQh8mwVJwBQNkBv0rvIoprncJmCLpAadkvKOFrDaTmWTX22ZEw7crAmDZ7FrhA1puA/exec";
   const { decodeSnapshot, snapshotRequests } = window.whiteElephantSnapshot;
   let secret;
   let registrations = new Map();
@@ -32,7 +32,7 @@
   }
 
   async function load(key = secret) {
-    const { valueRanges, mobileChoices, nameOnly } = await call(key, "load");
+    const { valueRanges, mobileChoices, nameOnly, joinOnline } = await call(key, "load");
     const snapshot = decodeSnapshot(valueRanges) || {
       game: { players: [], gifts: [], phase: "setup", round: 0, current: null, blocked: null },
       revision: 0, registrations: new Map()
@@ -41,7 +41,7 @@
       loadedRevision = snapshot.revision;
       registrations = snapshot.registrations;
     }
-    return { game: { ...snapshot.game, mobileChoices: mobileChoices === true, nameOnly: nameOnly === true }, revision: snapshot.revision };
+    return { game: { ...snapshot.game, mobileChoices: mobileChoices === true, nameOnly: nameOnly === true, joinOnline }, revision: snapshot.revision };
   }
 
   window.eventSession = {
@@ -54,6 +54,7 @@
       return state;
     },
     load: () => load(),
+    setJoinOnline: online => call(secret, "join-mode", { online }),
     async save(game, revision, { publishDraw, reset }) {
       if (loadedRevision > revision) return { state: await load(), conflict: true };
       const nextRegistrations = new Map([...registrations].filter(([, record]) => game.players.includes(record.name)));

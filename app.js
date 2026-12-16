@@ -152,7 +152,8 @@ async function refreshGame() {
   if (saving) return;
   try {
     const state = await loadHostState();
-    if (saving || state.revision <= revision) return;
+    if (saving || state.revision < revision ||
+        (state.revision === revision && state.game.joinOnline === game.joinOnline)) return;
     const input = document.querySelector("#player-name");
     const restoreFocus = input && document.activeElement === input;
     acceptGame(state);
@@ -314,6 +315,31 @@ function dashboard() {
   const boardNote = document.querySelector("#board-note");
   boardNote.tabIndex = -1;
   const action = document.querySelector("#hero-action");
+  if (cloudHost && typeof game.joinOnline === "boolean") {
+    const online = game.joinOnline;
+    const control = element("div", undefined, "join-mode-control");
+    const label = element("p", "Phone join page · " + (online ? "Online" : "Offline"));
+    const toggle = element("button", online ? "Set offline" : "Set online", "outline");
+    const message = element("p");
+    message.setAttribute("role", "status");
+    control.append(label, toggle, message);
+    action.closest(".hero").after(control);
+    toggle.onclick = async () => {
+      if (saving) return;
+      saving = true;
+      toggle.disabled = true;
+      try {
+        const result = await session.setJoinOnline(!online);
+        acceptGame({ game: { ...game, joinOnline: result.joinOnline }, revision });
+        render();
+      } catch (error) {
+        message.textContent = error.message;
+      } finally {
+        saving = false;
+        toggle.disabled = false;
+      }
+    };
+  }
   if (phase === "setup") {
     action.textContent = players.length < 2 ? "Add players" : "Start exchange";
     action.onclick = players.length < 2 ? () => { location.hash = "players"; } : start;
@@ -565,8 +591,7 @@ function drawSlotMachine({ order, endsAt }) {
   return machine;
 }
 
-function screenDisplay() {
-  const { phase, players, gifts, current, blocked } = game;
+function presentationBoard() {
   const board = element("section", undefined, "screen-board");
   const canopy = element("div", undefined, "screen-canopy");
   const palms = element("div", undefined, "screen-palms");
@@ -575,6 +600,24 @@ function screenDisplay() {
   board.append(palms, canopy);
   const heading = element("div", undefined, "screen-heading");
   heading.setAttribute("aria-live", "polite");
+  return { board, heading };
+}
+
+function giftReminder() {
+  document.body.classList.add("display-mode");
+  document.title = "White Elephant Gift Reminders | Power Engineers";
+  const { board, heading } = presentationBoard();
+  board.classList.add("gift-reminder");
+  heading.append(element("h1", "White Elephant Gift Reminders"),
+    element("p", "Bring one wrapped gift. Something useful sa bahay!", "screen-action"),
+    element("p", "Bawal: sandok, picture frame, tabo", "screen-progress"));
+  board.append(element("p", "Power Engineers · Christmas Get Together", "screen-brand"), heading);
+  view.replaceChildren(board);
+}
+
+function screenDisplay() {
+  const { phase, players, gifts, current, blocked } = game;
+  const { board, heading } = presentationBoard();
   const banner = phase === "setup" ? "CHRISTMAS GET TOGETHER" : "POWER ENGINEERS · CHRISTMAS GET TOGETHER";
   board.append(element("div", banner, "screen-brand"), heading);
 
@@ -649,7 +692,9 @@ function render() {
   const joining = ["join", "online", "preview"].includes(session?.mode);
   document.body.classList.toggle("join-mode", joining || showingDemoPhone);
   if (joining || showingDemoPhone) {
+    document.body.classList.remove("display-mode");
     if (showingDemoPhone) renderDemoPhone();
+    else if (session.mode === "online" && session.online === false) giftReminder();
     else registration();
     return;
   }
@@ -945,6 +990,9 @@ function watchPhonePosition(panel, status, playerSession, signedOut) {
         savePhoneSession(null);
         nextCheck = false;
         signedOut(error.message);
+      } else if (error.status === 423) {
+        session.online = false;
+        render();
       } else if (error.status === 403) {
         status.textContent = error.message;
         turnPanel.replaceChildren();
@@ -1079,7 +1127,7 @@ function registration() {
     step("Complete registration", async () => {
       if (!name.value.trim()) throw new Error("Enter your name on the roster.");
       if (preview) return complete(name.value);
-      const result = await post("finish", { challengeId, name: name.value });
+      const result = await post("finish", { challengeId, name: name.value, device: phoneDevice() });
       complete(result.name, result.positionToken);
     });
     name.focus();
@@ -1136,8 +1184,8 @@ function registration() {
 
 document.querySelector("#reset").onclick = () => {
   if (!window.confirm("Reset turns and gifts? All registered players will stay on the roster.")) return;
-  const { players, mobileChoices, nameOnly } = game;
-  game = { ...newGame(), players: [...players], mobileChoices, nameOnly };
+  const { players, mobileChoices, nameOnly, joinOnline } = game;
+  game = { ...newGame(), players: [...players], mobileChoices, nameOnly, joinOnline };
   update(undefined, { reset: true }).then(saved => {
     if (!saved) return;
     draw = null;
@@ -1166,6 +1214,7 @@ function openOnlineRegistration() {
   document.body.classList.add("join-mode");
   view.textContent = "Opening White Elephant registration…";
   onlineRegistration("status").then(result => {
+    session.online = result.online;
     session.accepting = result.accepting;
     session.nameOnly = result.nameOnly === true;
   }).catch(() => {
@@ -1173,8 +1222,22 @@ function openOnlineRegistration() {
   }).finally(render);
 }
 
+async function refreshJoinMode() {
+  if (document.hidden) return;
+  try {
+    const result = await onlineRegistration("status");
+    if (session.online === result.online) return;
+    session.online = result.online;
+    session.accepting = result.accepting;
+    session.nameOnly = result.nameOnly === true;
+    delete session.connectionError;
+    render();
+  } catch {}
+}
+
 if (session?.mode === "online") {
   openOnlineRegistration();
+  window.setInterval(refreshJoinMode, 10000);
   const untilOpen = eventOpensAt - Date.now();
   if (!session.allowEarlyTest && untilOpen > 0 && untilOpen < 2147483647) {
     window.setTimeout(openOnlineRegistration, untilOpen);

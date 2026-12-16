@@ -43,6 +43,11 @@ main{width:100%;max-width:1440px;margin:0 auto;padding:34px clamp(20px,4vw,62px)
 .join-mode aside,.join-mode header{display:none}
 .join-mode{background:linear-gradient(154deg,#d1e2b8 0 27%,transparent 27%),linear-gradient(27deg,#e8cf83 0 21%,transparent 21%),linear-gradient(337deg,#ecc0b5 0 27%,#eee6cc 27%)}
 .join-mode main{max-width:500px;padding-top:clamp(24px,7vh,72px)}
+.join-mode.display-mode main{max-width:none;padding:0}
+.gift-reminder .screen-heading h1{font-size:clamp(36px,7vw,100px);text-wrap:balance}
+.gift-reminder .screen-progress{font-size:clamp(16px,2vw,24px);letter-spacing:normal}
+.join-mode-control{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-top:12px;padding:12px 16px;border:1px solid var(--line);border-radius:12px;background:var(--panel);font-weight:700}
+.join-mode-control [role="status"]:empty{display:none}
 .join-panel{text-align:center;padding:clamp(16px,5vw,32px);border:5px solid #fff;border-radius:10px 25px 10px 25px;background:#fff4d6;box-shadow:0 5px 0 #4e43262b}
 .join-event{display:inline-block;padding:.45em .75em;border:3px solid #fff;border-radius:4px 12px;background:#183e2c;color:#fff8e8!important;font-weight:800;letter-spacing:.06em;text-transform:uppercase;transform:rotate(-2deg);font-size:12px}
 .join-panel h1{margin:12px 0 5px;font:800 clamp(28px,8.8vw,48px)/1.04 'Fraunces',Georgia,serif;paint-order:stroke fill;-webkit-text-stroke:5px #fff}
