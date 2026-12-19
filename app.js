@@ -1,4 +1,4 @@
-﻿"use strict";
+"use strict";
 
 const session = window.eventSession;
 const demo = !session && new URLSearchParams(location.search).get("demo");
@@ -691,7 +691,7 @@ function screenDisplay() {
     const finished = phase === "finished";
     heading.append(
       element("h1", finished ? "Exchange complete" : "Power Engineers"),
-      element("p", finished ? "Everyone has a gift. Happy holidays!" : "Waiting for the host to start White Elephant.", "screen-action")
+      element("p", finished ? "Everyone has a gift. Happy holidays!" : "Christmas Get Together 2026", "screen-action")
     );
     if (!finished) board.append(element("p", "December 19–20, 2026 · Akasya Villa", "screen-progress"));
     addScreenPortraitRows(board, heading, cloudDisplay && !players.length ? publishedPortraitNames : players);
