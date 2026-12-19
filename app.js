@@ -13,6 +13,8 @@ const storageKey = "power-engineering-white-elephant-v1" +
 const drawKey = storageKey + "-turn-draw";
 const avatarPrefix = storageKey + "-portrait:";
 const sadAvatarPrefix = storageKey + "-sad-portrait:";
+const publishedPortraitNames = ["Allan", "Angela", "angelo", "Ayel", "benj", "Jasmile", "JC",
+  "jics", "larz", "mela", "pola", "riyo", "Ross", "trisha"];
 const drawDuration = 10000;
 const stealLimit = 3;
 const view = document.querySelector("#view");
@@ -226,12 +228,22 @@ function playerPortrait(name, className, prefix = avatarPrefix) {
   let source;
   try {
     source = localStorage.getItem(prefix + name);
-  } catch {
-    return null;
+  } catch {}
+  if (!/^data:image\/(webp|png);base64,/.test(source || "")) {
+    if (prefix !== avatarPrefix || demoMode) return null;
+    return publishedPortrait(name, className);
   }
-  if (!/^data:image\/(webp|png);base64,/.test(source || "")) return null;
   const image = element("img", undefined, className);
   image.src = source;
+  image.alt = "";
+  return image;
+}
+
+function publishedPortrait(name, className) {
+  const filename = publishedPortraitNames.find(candidate => candidate.toLowerCase() === name.trim().toLowerCase());
+  if (!filename) return null;
+  const image = element("img", undefined, className);
+  image.src = "portraits/" + filename + ".png";
   image.alt = "";
   return image;
 }
@@ -613,13 +625,7 @@ function giftReminder() {
     element("p", "Something useful sa bahay", "screen-action"),
     element("p", "Mga bawal: picture frame, walis tambo, arinola, sandok, at mga bagay na ayaw ninyong matanggap 💕", "screen-progress"));
   board.append(element("p", "Power Engineers · Christmas Get Together", "screen-brand"), heading);
-  const names = ["Allan", "Angela", "angelo", "Ayel", "benj", "Jasmile", "JC",
-    "jics", "larz", "mela", "pola", "riyo", "Ross", "trisha"];
-  addScreenPortraitRows(board, heading, names, (name, className) => {
-    const portrait = element("img", undefined, className);
-    portrait.src = "portraits/" + name + ".png";
-    return portrait;
-  });
+  addScreenPortraitRows(board, heading, publishedPortraitNames, publishedPortrait);
   board.append(joinBrowserNote());
   view.replaceChildren(board);
 }
@@ -688,7 +694,7 @@ function screenDisplay() {
       element("p", finished ? "Everyone has a gift. Happy holidays!" : "Waiting for the host to start White Elephant.", "screen-action")
     );
     if (!finished) board.append(element("p", "December 19–20, 2026 · Akasya Villa", "screen-progress"));
-    addScreenPortraitRows(board, heading, players);
+    addScreenPortraitRows(board, heading, cloudDisplay && !players.length ? publishedPortraitNames : players);
   }
   view.append(board);
 }
